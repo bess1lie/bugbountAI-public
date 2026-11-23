@@ -2,11 +2,9 @@ import logging
 import json
 import urllib.parse
 import unittest.mock as mock
-from typing import Any, List, Dict
 from dataclasses import dataclass
 
 from framework.attack_graph import AttackGraph, AttackGraphBuilder
-from framework.intelligence.parameter_discovery import ParameterDiscovery
 from framework.auth.parameter_extractor import ParameterExtractor
 from framework.execution_engine import ExecutionEngine, ExecutionTask
 from framework.adapters.sqli import SQLiAdapter

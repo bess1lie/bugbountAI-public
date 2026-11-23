@@ -1,6 +1,6 @@
 import json
 import urllib.parse
-from typing import Any, Dict
+from typing import Dict
 
 from framework.paths import get_journals_dir, get_sessions_dir
 

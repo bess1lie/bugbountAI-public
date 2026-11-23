@@ -224,6 +224,19 @@ def test_launcher_guard_blocks_absolute_path_and_wrapper() -> None:
         runner.run_tool(["env", "BB=1", "ffuf", "-u", "https://trusted.test"], check_binary=False)
 
 
+def test_launcher_guard_blocks_symlink_alias(tmp_path: Path) -> None:
+    """A benign symlink pointing at a blocked binary must not bypass the guard."""
+    real_binary = tmp_path / "ffuf"
+    real_binary.write_text("#!/bin/sh\nexit 0\n")
+    real_binary.chmod(0o700)
+    alias = tmp_path / "harmless_scanner"
+    alias.symlink_to(real_binary)
+    assert os.path.realpath(alias) == str(real_binary)
+
+    with pytest.raises(ActiveSubprocessDisabledError):
+        runner.run_tool([str(alias), "-u", "https://trusted.test"], check_binary=False)
+
+
 @pytest.mark.parametrize("adapter_cls,target", ADAPTERS)
 def test_base_class_run_bypass_is_blocked(
     adapter_cls: Any, target: str, tmp_path: Path

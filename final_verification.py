@@ -1,13 +1,11 @@
 import logging
 import time
-import json
 import unittest.mock as mock
 import tempfile
 from pathlib import Path
-from typing import Any, List, Dict
 
 from framework.attack_graph import AttackGraph, AttackGraphBuilder
-from framework.intelligence.parameter_discovery import ParameterDiscovery, ParameterModel
+from framework.intelligence.parameter_discovery import ParameterDiscovery
 from framework.auth.parameter_extractor import ParameterExtractor
 from framework.execution_engine import ExecutionEngine, ExecutionTask
 from framework.adapters.sqli import SQLiAdapter

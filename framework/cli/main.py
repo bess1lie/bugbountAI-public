@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import logging
 import os
@@ -28,7 +29,12 @@ from framework.hypothesis import HypothesisGenerator
 from framework.notifications.config import NotificationConfig
 from framework.notifications.service import NotificationManager
 from framework.approval.confirmation_manager import ConfirmationManager
-from framework.paths import get_checkpoints_dir
+from framework.paths import (
+    get_checkpoints_dir,
+    get_data_home,
+    get_logs_dir,
+    get_workspace_dir,
+)
 
 
 from framework.runtime.orchestrator import Orchestrator
@@ -36,6 +42,9 @@ from framework.runtime.cli import RuntimeCLI
 
 
 logger = logging.getLogger(__name__)
+
+# Keep in sync with the latest release entry in CHANGELOG.md.
+APP_VERSION = "0.4.0"
 
 
 def create_parser() -> argparse.ArgumentParser:
@@ -46,7 +55,7 @@ def create_parser() -> argparse.ArgumentParser:
             "approval-gated security testing (not an autonomous scanner)"
         ),
     )
-    parser.add_argument("--version", action="version", version="bountyai 2.0.0")
+    parser.add_argument("--version", action="version", version=f"bugbountAI {APP_VERSION}")
     parser.add_argument("--debug", action="store_true", help="Enable debug logging")
 
     sub = parser.add_subparsers(dest="command", help="Available commands")
@@ -324,8 +333,20 @@ def cmd_target_dispatch(args: argparse.Namespace, components: dict[str, Any]) ->
     return 1
 
 def cmd_scan(args: argparse.Namespace, components: dict[str, Any]) -> int:
+    if not args.domain or not args.domain.strip():
+        print(json.dumps({
+            "error": "A target domain is required: use --domain <domain> from your scope.",
+            "hint": "Run 'bountyai validate --target <domain>' before scanning.",
+        }, indent=2))
+        return 2
+    if args.cycles < 1:
+        print(json.dumps({
+            "error": "--cycles must be a positive integer (at least 1).",
+        }, indent=2))
+        return 2
+
     from framework.callback.server import CallbackServer
-    
+
     # Start notification manager
     components['notification_manager'].start()
     
@@ -538,8 +559,19 @@ def cmd_report(args: argparse.Namespace, components: dict[str, Any]) -> int:
 
 
 def cmd_validate(args: argparse.Namespace, components: dict[str, Any]) -> int:
+    if not args.target or not args.target.strip():
+        print(json.dumps({
+            "error": "A target is required: pass --target <domain> you are authorized to test.",
+        }, indent=2))
+        return 2
+
     gov = components["gov"]
     result = gov.check(target=args.target, action_type=args.action)
+    if any("Scope file not found" in err for err in result.errors):
+        result.errors.append(
+            "Create $BUGBOUNTAI_HOME/governance/scope.json from "
+            "configs/scopes/example.json, then retry."
+        )
     output = {
         "target": args.target,
         "action": args.action,
@@ -553,23 +585,74 @@ def cmd_validate(args: argparse.Namespace, components: dict[str, Any]) -> int:
     return 0 if result.allowed else 1
 
 
+def _module_available(module_name: str) -> bool:
+    """True when a runtime module can be found (no import/execution needed)."""
+    try:
+        return importlib.util.find_spec(module_name) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def _data_dir_ready(path: Path) -> bool:
+    """True when a data-home directory exists and is writable by this user."""
+    try:
+        return path.is_dir() and not path.is_symlink() and os.access(path, os.W_OK)
+    except OSError:
+        return False
+
+
 def cmd_doctor(args: argparse.Namespace, components: dict[str, Any]) -> int:
-    results: dict[str, Any] = {}
-    dirs = ["governance", "state_manager", "planner", "recovery", "logs", "workspace"]
-    for d in dirs:
-        results[d] = Path(d).exists()
+    """Report actual module availability and data-home health.
+
+    The old check tested for source-named folders such as ``state_manager`` in
+    the current working directory.  Runtime state lives under BUGBOUNTAI_HOME,
+    so that check reported false failures on a clean installation.  No network
+    access and no new directories are needed for diagnostics.
+    """
+    gov = components.get("gov")
+    scope_validator = getattr(gov, "scope_validator", None)
+    scope_path = getattr(scope_validator, "scope_path", None)
+
+    results: dict[str, Any] = {
+        "cli": True,
+        "state_manager": _module_available("framework.state_manager.manager"),
+        "planner": _module_available("framework.planner.planner"),
+        "recovery": _module_available("framework.recovery.manager"),
+        "governance": _module_available("framework.governance.governance"),
+        "execution_engine": _module_available("framework.execution_engine"),
+        "data_home": _data_dir_ready(get_data_home()),
+        "logs": _data_dir_ready(get_logs_dir()),
+        "workspace": _data_dir_ready(get_workspace_dir()),
+        "scope_file_present": bool(scope_path and Path(scope_path).is_file()),
+    }
 
     try:
         components["sm"].read("current_state.json")
         results["state_manager_readable"] = True
     except Exception:
         results["state_manager_readable"] = False
+    results["state_manager"] = (
+        results["state_manager"] and results["state_manager_readable"]
+    )
 
     try:
-        components["gov"].check("test.example.com", "passive_recon")
-        results["governance_operational"] = True
+        results["governance_operational"] = bool(
+            gov is not None and callable(getattr(gov, "check", None))
+            and scope_validator is not None
+        )
     except Exception:
         results["governance_operational"] = False
+
+    hints: list[str] = []
+    if not results["data_home"]:
+        hints.append("Set BUGBOUNTAI_HOME to a writable directory and retry.")
+    if not results["scope_file_present"]:
+        hints.append(
+            "Copy configs/scopes/example.json to "
+            "$BUGBOUNTAI_HOME/governance/scope.json and adapt it."
+        )
+    if hints:
+        results["hints"] = hints
 
     print(json.dumps(results, indent=2))
     failed = sum(1 for v in results.values() if v is False)
@@ -984,8 +1067,12 @@ def main(argv: list[str] | None = None) -> int:
     handler = COMMAND_MAP.get(args.command)
     if handler:
         return handler(args, components)
-    print(f"Unknown command: {args.command}", file=sys.stderr)
-    return 1
+    available = ", ".join(sorted(COMMAND_MAP))
+    print(
+        f"Unknown command '{args.command}'. Run --help to see available commands: {available}",
+        file=sys.stderr,
+    )
+    return 2
 
 
 if __name__ == "__main__":

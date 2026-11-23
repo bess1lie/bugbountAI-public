@@ -6,24 +6,12 @@ import time
 import asyncio
 import gc
 import unittest.mock as mock
-from pathlib import Path
-from typing import Any, Dict, List
+from typing import Dict
 from dataclasses import dataclass
 
 from framework.pipeline import PipelineOrchestrator
 from framework.core.adapter_base import AdapterResult
-from framework.attack_graph import AttackGraph, AttackGraphBuilder
-from framework.intelligence.parameter_discovery import ParameterDiscovery
-from framework.auth.parameter_extractor import ParameterExtractor
-from framework.execution_engine import ExecutionEngine, ExecutionTask
-from framework.adapters.sqli import SQLiAdapter
-from framework.adapters.xss import XSSAdapter
-from framework.adapters.ssrf import SSRFAdapter
-from framework.adapters.lfi import LFIAdapter
-from framework.adapters.ssti import SSTIAdapter
-from framework.adapters.cmdi import CommandInjectionAdapter
-from framework.adapters.open_redirect import OpenRedirectAdapter
-from framework.adapters.oob import OOBDetectionAdapter
+from framework.execution_engine import ExecutionEngine
 
 # Mock LLM Client to avoid network latency and provider errors
 class MockLLMClient:

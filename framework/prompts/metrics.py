@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from framework.paths import get_metrics_dir
+from framework.paths import get_metrics_dir, secure_directory
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +41,7 @@ class PromptMetrics:
 
     def __init__(self, metrics_dir: str | Path | None = None):
         self._metrics_dir = Path(metrics_dir if metrics_dir is not None else get_metrics_dir() / "prompts")
-        self._metrics_dir.mkdir(parents=True, exist_ok=True)
+        self._metrics_dir = secure_directory(self._metrics_dir)
         self._metrics: list[PromptMetric] = []
         self._aggregates: dict[str, dict[str, Any]] = defaultdict(
             lambda: {
@@ -196,6 +196,10 @@ class PromptMetrics:
             "metrics": [m.to_dict() for m in self._metrics[-1000:]],
         }
         fpath.write_text(json.dumps(data, indent=2, ensure_ascii=False))
+        try:
+            fpath.chmod(0o600)
+        except OSError:
+            pass
         logger.info("PromptMetrics saved to %s", fpath)
 
     def clear(self) -> None:

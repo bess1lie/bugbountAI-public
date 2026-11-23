@@ -38,8 +38,8 @@ async def run_smoke_test():
         return
     
     print("✅ Configuration loaded:")
-    print(f"   - Bot Token: {config.telegram_bot_token[:10]}...{config.telegram_bot_token[-4:]}")
-    print(f"   - Chat ID: {config.telegram_chat_id}")
+    print(f"   - Bot Token: {'configured' if config.telegram_bot_token else 'missing'}")
+    print(f"   - Chat ID: {'configured' if config.telegram_chat_id else 'missing'}")
     print(f"   - Enabled: {config.enabled}")
     print()
     
@@ -73,7 +73,7 @@ async def run_smoke_test():
         message=(
             "*Runtime:* Started\n"
             f"*Timestamp:* {datetime.now().isoformat()}\n"
-            "*Sprint:* 4 Complete\n"
+            "*Release:* 0.4.0\n"
             "*Notification Runtime:* ACTIVE"
         ),
         severity=Severity.INFO,

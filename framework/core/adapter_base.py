@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from framework.core.runner import run_tool, ToolNotFoundError, ToolTimeoutError
-from framework.paths import get_artifacts_dir
+from framework.paths import get_artifacts_dir, secure_directory
 
 logger = logging.getLogger(__name__)
 
@@ -43,8 +43,9 @@ class Adapter(ABC):
     description: str = ""
 
     def __init__(self, artifacts_dir: str | Path | None = None):
-        self.artifacts_dir = Path(artifacts_dir if artifacts_dir is not None else get_artifacts_dir())
-        self.artifacts_dir.mkdir(parents=True, exist_ok=True)
+        self.artifacts_dir = secure_directory(
+            artifacts_dir if artifacts_dir is not None else get_artifacts_dir()
+        )
 
     @abstractmethod
     def build_cmd(self, target: str, **kwargs: Any) -> list[str]:

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from framework.paths import get_logs_dir
+from framework.paths import get_logs_dir, secure_directory
 
 logger = logging.getLogger(__name__)
 
@@ -56,8 +56,12 @@ class ExecutionTimeline:
 
     def save(self, file_path: str | Path) -> None:
         fpath = Path(file_path)
-        fpath.parent.mkdir(parents=True, exist_ok=True)
+        secure_directory(fpath.parent)
         fpath.write_text(json.dumps(self.serialize(), indent=2, ensure_ascii=False))
+        try:
+            fpath.chmod(0o600)
+        except OSError:
+            pass
 
     def load(self, file_path: str | Path) -> None:
         fpath = Path(file_path)
@@ -121,8 +125,12 @@ class TraceCollector:
 
     def save(self, file_path: str | Path) -> None:
         fpath = Path(file_path)
-        fpath.parent.mkdir(parents=True, exist_ok=True)
+        secure_directory(fpath.parent)
         fpath.write_text(json.dumps(self.serialize(), indent=2, ensure_ascii=False))
+        try:
+            fpath.chmod(0o600)
+        except OSError:
+            pass
 
     def load(self, file_path: str | Path) -> None:
         fpath = Path(file_path)

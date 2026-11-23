@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import stat
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -30,6 +31,16 @@ from framework.state_manager.schema import validate_file_schema
 from framework.paths import get_logs_dir, get_state_dir
 
 logger = logging.getLogger(__name__)
+
+
+def _fix_mode(path: Path, mode: int) -> None:
+    """Fix permissions on state files/dirs, including explicitly supplied paths."""
+    try:
+        if stat.S_IMODE(path.stat().st_mode) != mode:
+            path.chmod(mode)
+    except OSError as exc:
+        logger.debug("Cannot set mode %o on %s: %s", mode, path, exc)
+
 
 CURRENT_STATE_FILE = "current_state.json"
 MAIN_STATE_FILES = (
@@ -140,11 +151,15 @@ class StateManager:
 
         target = self._path(file_name)
         target.parent.mkdir(parents=True, exist_ok=True)
+        _fix_mode(target.parent, 0o700)
         staging_dir = target.parent / ".staging"
         staging_dir.mkdir(parents=True, exist_ok=True)
+        _fix_mode(staging_dir, 0o700)
         staging = staging_dir / f"{target.name}.staging.tmp"
         staging.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")
+        _fix_mode(staging, 0o600)
         os.replace(staging, target)
+        _fix_mode(target, 0o600)
 
     @staticmethod
     def _normalise_role(role: Any) -> Role:
@@ -207,8 +222,12 @@ class StateManager:
         else:
             payload = dict(entry)
         self.audit_log.parent.mkdir(parents=True, exist_ok=True)
-        with self.audit_log.open("a", encoding="utf-8") as handle:
+        _fix_mode(self.audit_log.parent, 0o700)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(self.audit_log, flags, 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8") as handle:
             handle.write(json.dumps(payload, default=str) + "\n")
+        _fix_mode(self.audit_log, 0o600)
 
     # ── Read API ───────────────────────────────────────────────────────────
 

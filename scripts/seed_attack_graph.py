@@ -11,8 +11,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from framework.paths import get_sessions_dir
 from framework.attack_graph import AttackGraph, AttackGraphBuilder
-from framework.state_manager.manager import StateManager
-from framework.state_manager.models import Role
 
 
 def seed_from_recording(

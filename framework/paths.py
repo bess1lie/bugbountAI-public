@@ -215,6 +215,35 @@ def ensure_dir(path: str | Path) -> Path:
     return target
 
 
+def secure_directory(path: str | Path) -> Path:
+    """Create *path* as a ``0700`` directory.
+
+    Defaults that live under the data home go through :func:`ensure_dir`, so
+    every intermediate directory is secured and symlinks are rejected.  An
+    explicitly supplied directory outside the data home is also created with
+    mode ``0700`` without imposing data-home containment; ``..`` components are
+    still refused.
+    """
+    raw = os.fspath(path)
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8")
+    if ".." in Path(raw).parts:
+        raise PathSecurityError(f"path traversal is not allowed: {raw!r}")
+    candidate = Path(os.path.abspath(os.path.expanduser(raw)))
+    home = get_data_home()
+    if candidate == home or home in candidate.parents:
+        return ensure_dir(candidate)
+    if candidate.is_symlink():
+        raise PathSecurityError(f"refusing symlink directory: {candidate}")
+    created = not candidate.exists()
+    candidate.mkdir(parents=True, exist_ok=True)
+    # Never chmod a pre-existing directory supplied by the caller (e.g. /tmp):
+    # only directories we create here are tightened to DIR_MODE.
+    if created and stat.S_IMODE(candidate.stat().st_mode) != DIR_MODE:
+        candidate.chmod(DIR_MODE)
+    return candidate
+
+
 def ensure_parent(path: str | Path) -> Path:
     """Create the parent directory of a *file* path and secure the file itself.
 

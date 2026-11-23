@@ -9,7 +9,7 @@ from typing import Any
 import time
 import logging
 
-from framework.paths import get_metrics_dir
+from framework.paths import get_metrics_dir, secure_directory
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +36,7 @@ class MetricsCollector:
         self._timings: dict[str, list[float]] = {}
         self._history_size = history_size
         self._metrics_dir = Path(metrics_dir if metrics_dir is not None else get_metrics_dir())
-        self._metrics_dir.mkdir(parents=True, exist_ok=True)
+        self._metrics_dir = secure_directory(self._metrics_dir)
         self._lock = threading.Lock()
 
     @classmethod
@@ -117,6 +117,10 @@ class MetricsCollector:
             "metrics": {k: [{"value": v.value, "ts": v.timestamp, "meta": v.metadata} for v in vs]
                         for k, vs in self._metrics.items()},
         }, indent=2))
+        try:
+            path.chmod(0o600)
+        except OSError:
+            pass
 
     def clear(self) -> None:
         self._metrics.clear()

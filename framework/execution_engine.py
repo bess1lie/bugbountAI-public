@@ -10,7 +10,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from framework.core.adapter_base import Adapter, AdapterResult
-from framework.paths import get_journals_dir
+from framework.paths import get_journals_dir, secure_directory
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +53,7 @@ class ExecutionEngine:
                  session_injector: Any = None):
         self._adapters: dict[str, Adapter] = {}
         self.journal_dir = Path(journal_dir if journal_dir is not None else get_journals_dir())
-        self.journal_dir.mkdir(parents=True, exist_ok=True)
+        self.journal_dir = secure_directory(self.journal_dir)
         self._notification_manager = notification_manager
         self._scope_validator = scope_validator
         self._session_injector = session_injector
@@ -179,6 +179,10 @@ class ExecutionEngine:
         entry["task_params"] = dict(record.task.params)
         fpath = self.journal_dir / f"{record.run_id}.json"
         fpath.write_text(json.dumps(entry, indent=2))
+        try:
+            fpath.chmod(0o600)
+        except OSError:
+            pass
 
     def get_journal(self, limit: int = 20) -> list[dict[str, Any]]:
         files = sorted(self.journal_dir.glob("*.json"), reverse=True)[:limit]

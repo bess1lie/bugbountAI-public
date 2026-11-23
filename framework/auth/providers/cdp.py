@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -372,41 +373,60 @@ class CDPSessionProvider(BaseSessionProvider):
             return False
 
 
+def _snapshot_dir_for(profile_id: str) -> Path:
+    """Return a single-name snapshot directory with 0700 permissions."""
+    name = str(profile_id)
+    if not name or name in {".", ".."} or any(c in name for c in ("/", "\\", "\x00")):
+        raise ValueError("invalid snapshot profile id")
+    target = SNAPSHOT_DIR / name
+    target.mkdir(parents=True, exist_ok=True)
+    os.chmod(target, 0o700)
+    return target
+
+
+def _write_snapshot_file(path: Path, text: str) -> None:
+    """Write a 0600 regular file, refusing symlinks at the target path."""
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags, 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            fd = -1
+            handle.write(text)
+    finally:
+        if fd != -1:
+            os.close(fd)
+
+
 async def save_snapshot(profile: SessionProfile) -> Path:
-    """Save a structured snapshot of the session to disk."""
-    snap_dir = SNAPSHOT_DIR / profile.profile_id
-    snap_dir.mkdir(parents=True, exist_ok=True)
+    """Save a structured snapshot of the session to disk.
 
-    (snap_dir / "cookies.json").write_text(
-        json.dumps(profile.cookies, indent=2)
-    )
-    (snap_dir / "localStorage.json").write_text(
-        json.dumps(profile.local_storage, indent=2)
-    )
-    (snap_dir / "sessionStorage.json").write_text(
-        json.dumps(profile.session_storage, indent=2)
-    )
-    (snap_dir / "headers.json").write_text(
-        json.dumps(profile.headers, indent=2)
-    )
-    (snap_dir / "tokens.json").write_text(
-        json.dumps(profile.tokens, indent=2)
-    )
-    (snap_dir / "metadata.json").write_text(
-        json.dumps({
-            "profile_id": profile.profile_id,
-            "domain": profile.domain,
-            "created_at": profile.created_at,
-            "last_validated": profile.last_validated,
-            "is_valid": profile.is_valid,
-            "role": profile.role,
-            "api_keys": profile.api_keys,
-            "csrf_token": profile.csrf_token,
-            **profile.metadata,
-        }, indent=2)
-    )
+    Snapshots contain cookies and tokens, so the directory and every file are
+    created/fixed to 0700/0600.  ``profile_id`` must be a single relative name.
+    """
+    snap_dir = _snapshot_dir_for(profile.profile_id)
 
-    logger.info("Snapshot saved: %s", snap_dir)
+    def _write(name: str, payload: Any) -> None:
+        _write_snapshot_file(snap_dir / name, json.dumps(payload, indent=2))
+
+    _write("cookies.json", profile.cookies)
+    _write("localStorage.json", profile.local_storage)
+    _write("sessionStorage.json", profile.session_storage)
+    _write("headers.json", profile.headers)
+    _write("tokens.json", profile.tokens)
+    _write("metadata.json", {
+        "profile_id": profile.profile_id,
+        "domain": profile.domain,
+        "created_at": profile.created_at,
+        "last_validated": profile.last_validated,
+        "is_valid": profile.is_valid,
+        "role": profile.role,
+        "api_keys": profile.api_keys,
+        "csrf_token": profile.csrf_token,
+        **profile.metadata,
+    })
+
+    logger.info("Session snapshot saved (%d files)", 6)
     return snap_dir
 
 

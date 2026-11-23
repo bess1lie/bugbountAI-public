@@ -1,6 +1,6 @@
 import logging
 from framework.paths import get_javascript_dir
-from framework.intelligence.parameter_discovery import ParameterDiscovery, ParameterModel
+from framework.intelligence.parameter_discovery import ParameterDiscovery
 from framework.attack_graph import AttackGraph, AttackGraphBuilder
 
 logging.basicConfig(level=logging.INFO)

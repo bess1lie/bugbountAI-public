@@ -185,10 +185,13 @@ class NotificationHistory:
         if not self._persistence_path:
             return
         try:
-            self._persistence_path.parent.mkdir(parents=True, exist_ok=True)
+            from framework.paths import secure_directory
+
+            secure_directory(self._persistence_path.parent)
             data = [r.to_dict() for r in self._records[-1000:]]
             with open(str(self._persistence_path), "w") as f:
                 json.dump(data, f, indent=2)
+            self._persistence_path.chmod(0o600)
         except Exception as e:
             logger.error("Failed to persist notification history: %s", e)
 

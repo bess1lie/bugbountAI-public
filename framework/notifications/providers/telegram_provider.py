@@ -6,7 +6,7 @@ import time
 from typing import Any
 import httpx
 from framework.notifications.providers.base_provider import NotificationProviderBase, ProviderConfig, ProviderHealthStatus
-from framework.notifications.models import NotificationMessage, Severity, NotificationEvent
+from framework.notifications.models import NotificationMessage, Severity
 from framework.notifications.config import NotificationConfig
 from framework.notifications.builder import format_operational_notification
 
@@ -82,8 +82,13 @@ class TelegramProvider(NotificationProviderBase):
                     logger.info("[Notification] Success")
                     return True
             except Exception as e:
-                self._last_error = str(e)
-                logger.warning("[Notification] Telegram send failed (attempt %d/%d): %s", attempt + 1, self.config.retry_count, e)
+                # Keep the internal error for health checks, but never log it:
+                # httpx exception text may contain the token-bearing URL.
+                self._last_error = type(e).__name__
+                logger.warning(
+                    "[Notification] Telegram send failed (attempt %d/%d): %s",
+                    attempt + 1, self.config.retry_count, type(e).__name__,
+                )
                 if attempt < self.config.retry_count - 1:
                     import asyncio
                     delay = self.config.retry_delay_seconds * (2 ** attempt)
@@ -103,13 +108,15 @@ class TelegramProvider(NotificationProviderBase):
         if inline_keyboard:
             payload["reply_markup"] = {"inline_keyboard": inline_keyboard}
 
-        token = self.notification_config.telegram_bot_token
-        masked_token = f"{token[:4]}...{token[-4:]}" if token else "None"
-        
+        # Never log credentials or identifiers: even a partially masked token
+        # narrows a brute-force search, and chat IDs are account identifiers.
         logger.info("[Notification] TELEGRAM SEND")
         logger.info("[Notification] Endpoint: api.telegram.org/sendMessage")
-        logger.info("[Notification] Chat ID: %s", payload["chat_id"])
-        logger.info("[Notification] Token: %s", masked_token)
+        logger.info("[Notification] Chat ID: %s", "configured" if payload["chat_id"] else "missing")
+        logger.info(
+            "[Notification] Token: %s",
+            "configured" if self.notification_config.telegram_bot_token else "missing",
+        )
 
         start_time = time.monotonic()
         try:
@@ -121,9 +128,10 @@ class TelegramProvider(NotificationProviderBase):
             
             try:
                 result = response.json()
-                logger.info("[Notification] Response Body: %s", result)
             except Exception:
-                logger.info("[Notification] Response Body (raw): %s", response.text)
+                # Raw bodies may echo request data or contain account details.
+                logger.info("[Notification] Response Body: non-JSON (not logged)")
+                result = {}
 
             if response.status_code == 200 and result.get("ok"):
                 self._message_count += 1
@@ -132,7 +140,12 @@ class TelegramProvider(NotificationProviderBase):
                 logger.error("[Notification] Telegram API error: %s", result.get("description", "Unknown error"))
                 return False
         except Exception as e:
-            logger.error("[Notification] Unexpected error sending Telegram message: %s", e, exc_info=True)
+            # Exception text can include the full request URL, which embeds the
+            # bot token; log only the failure type.
+            logger.error(
+                "[Notification] Unexpected error sending Telegram message: %s",
+                type(e).__name__,
+            )
             raise
 
     async def health_check(self) -> ProviderHealthStatus:

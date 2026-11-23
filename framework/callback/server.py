@@ -10,7 +10,7 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any
 
-from framework.paths import get_workspace_dir
+from framework.paths import get_workspace_dir, secure_directory
 
 logger = logging.getLogger(__name__)
 
@@ -108,8 +108,9 @@ class CallbackServer:
     def __init__(self, host: str = "0.0.0.0", port: int = 8888, data_dir: str | Path | None = None, confirmation_manager: Any = None):
         self.host = host
         self.port = port
-        self.data_dir = Path(data_dir if data_dir is not None else get_workspace_dir() / "callbacks")
-        self.data_dir.mkdir(parents=True, exist_ok=True)
+        self.data_dir = secure_directory(
+            data_dir if data_dir is not None else get_workspace_dir() / "callbacks"
+        )
         self._interactions: list[CallbackInteraction] = []
         self._lock = threading.Lock()
         self._server: HTTPServer | None = None
@@ -208,6 +209,10 @@ class CallbackServer:
                 "timestamp": interaction.timestamp,
                 "data": interaction.data,
             }, indent=2))
+            try:
+                fpath.chmod(0o600)
+            except OSError:
+                pass
         except Exception as e:
             logger.warning("CallbackServer: failed to persist interaction: %s", e)
 

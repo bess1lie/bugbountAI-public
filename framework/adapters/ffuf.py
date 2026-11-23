@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 
 from framework.core.adapter_base import Adapter, AdapterResult
 from framework.governance.active_tools_policy import active_tool_disabled_result
+from framework.paths import ensure_dir, get_workspace_dir, write_sensitive_text
 
 _BUILTIN_WORDLIST = [
     "admin", "api", "login", "logout", "register", "signup", "signin",
@@ -40,11 +41,14 @@ def _resolve_wordlist(wordlist_arg: str | None = None) -> str:
         if p.exists():
             return str(p.resolve())
 
-    tmp_path = Path("/tmp/ffuf_common.txt")
-    if not tmp_path.exists():
-        tmp_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp_path.write_text("\n".join(_BUILTIN_WORDLIST))
-    return str(tmp_path)
+    # Generated wordlists are user data: keep them under BUGBOUNTAI_HOME with
+    # 0700/0600 permissions instead of a predictable, world-writable /tmp name.
+    wordlist_dir = get_workspace_dir() / "wordlists"
+    fallback = wordlist_dir / "common.txt"
+    if not fallback.exists():
+        ensure_dir(wordlist_dir)
+        write_sensitive_text(fallback, "\n".join(_BUILTIN_WORDLIST))
+    return str(fallback)
 
 
 class FfufAdapter(Adapter):

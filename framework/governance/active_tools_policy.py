@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import functools
 import logging
+import os
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -108,8 +109,25 @@ def subprocess_disabled_result(
 
 
 def _command_names_blocked_tool(cmd: Sequence[Any]) -> bool:
-    """Detect a direct, absolute-path or wrapper-prefixed invocation."""
-    return any(Path(str(part)).name.lower() in _SUBPROCESS_TOOLS for part in cmd)
+    """Detect direct, absolute-path, wrapper-prefixed and symlink-aliased calls."""
+    if any(Path(str(part)).name.lower() in _SUBPROCESS_TOOLS for part in cmd):
+        return True
+    if not cmd:
+        return False
+    # A symlink or PATH alias with a benign name must not hide a blocked binary.
+    first = str(cmd[0])
+    try:
+        import shutil
+
+        located = shutil.which(first)
+    except (OSError, ValueError):
+        located = None
+    for candidate in (first, located or ""):
+        if not candidate:
+            continue
+        if Path(os.path.realpath(candidate)).name.lower() in _SUBPROCESS_TOOLS:
+            return True
+    return False
 
 
 def assert_subprocess_launch_allowed(cmd: Sequence[Any]) -> None:

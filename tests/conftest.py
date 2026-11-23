@@ -23,7 +23,8 @@ from framework.paths import DATA_HOME_ENV
 def isolated_data_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Point every framework data path at a per-test temporary directory."""
     data_home = tmp_path / "bugbountai_home"
-    data_home.mkdir(parents=True, exist_ok=True)
+    data_home.mkdir(parents=True, exist_ok=True, mode=0o700)
+    data_home.chmod(0o700)
     monkeypatch.setenv(DATA_HOME_ENV, str(data_home))
     return data_home
 

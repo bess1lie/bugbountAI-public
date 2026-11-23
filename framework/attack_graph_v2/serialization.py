@@ -7,15 +7,16 @@ from pathlib import Path
 from typing import Any
 
 from framework.attack_graph_v2.models import EnhancedEdge, EnhancedNode, GraphVersion
-from framework.paths import get_graphs_dir
+from framework.paths import get_graphs_dir, secure_directory
 
 logger = logging.getLogger(__name__)
 
 
 class GraphVersioning:
     def __init__(self, versions_dir: str | Path | None = None):
-        self._versions_dir = Path(versions_dir if versions_dir is not None else get_graphs_dir() / "versions")
-        self._versions_dir.mkdir(parents=True, exist_ok=True)
+        self._versions_dir = secure_directory(
+            versions_dir if versions_dir is not None else get_graphs_dir() / "versions"
+        )
         self._versions: list[GraphVersion] = []
         self._current_version: int = 0
 

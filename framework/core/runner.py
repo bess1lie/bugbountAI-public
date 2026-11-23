@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import shutil
 import subprocess
 from typing import List
@@ -24,21 +25,38 @@ class BlockedActiveToolError(PermissionError):
 def _assert_active_tools_blocked(cmd: List[str]) -> None:
     if not cmd:
         return
-    import os
     import re
+
     tokens: List[str] = []
     for part in cmd:
         part = str(part)
         tokens.append(os.path.basename(part))
         tokens.extend(re.findall(r'[A-Za-z0-9_.-]+', part))
     shell_mode = tokens[0].lower() in _SHELLS
+
+    def _deny(name: str) -> None:
+        raise BlockedActiveToolError(
+            f"Active network scanner '{name}' is disabled in the public build: "
+            "no egress control for child processes."
+        )
+
+    # Symlinks and PATH aliases must not hide a blocked binary behind a benign
+    # command name.  Resolution is purely local (no process is started).
+    try:
+        located = shutil.which(str(cmd[0]))
+    except (OSError, ValueError):
+        located = None
+    for candidate in (str(cmd[0]), located or ""):
+        if not candidate:
+            continue
+        for name in (os.path.basename(candidate), os.path.basename(os.path.realpath(candidate))):
+            if name.lower() in _BLOCKED_ACTIVE_TOOLS:
+                _deny(name)
+
     for token in tokens:
         name = os.path.basename(token).lower()
         if name in _BLOCKED_ACTIVE_TOOLS or (shell_mode and name in _BLOCKED_ACTIVE_TOOLS):
-            raise BlockedActiveToolError(
-                f"Active network scanner '{name}' is disabled in the public build: "
-                "no egress control for child processes."
-            )
+            _deny(name)
 
 
 class ToolNotFoundError(Exception):
@@ -67,7 +85,12 @@ def run_tool(
     if check_binary and cmd:
         check_tool(cmd[0])
 
-    logger.info("Running: %s", " ".join(cmd))
+    # Arguments may contain URLs or tokens; log only the command name.
+    logger.info(
+        "Running command: %s (%d args)",
+        os.path.basename(str(cmd[0])) if cmd else "<empty>",
+        len(cmd),
+    )
 
     try:
         result = subprocess.run(

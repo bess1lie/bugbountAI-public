@@ -6,15 +6,16 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from framework.paths import get_knowledge_dir
+from framework.paths import get_knowledge_dir, secure_directory
 
 logger = logging.getLogger(__name__)
 
 
 class KnowledgePersistence:
     def __init__(self, data_dir: str | Path | None = None):
-        self._data_dir = Path(data_dir if data_dir is not None else get_knowledge_dir())
-        self._data_dir.mkdir(parents=True, exist_ok=True)
+        self._data_dir = secure_directory(
+            data_dir if data_dir is not None else get_knowledge_dir()
+        )
         self._version_file = self._data_dir / "version.json"
         self._current_version: int = self._load_version()
 
@@ -24,7 +25,15 @@ class KnowledgePersistence:
 
         try:
             staging_path.write_text(json.dumps(data, indent=2, ensure_ascii=False))
+            try:
+                staging_path.chmod(0o600)
+            except OSError:
+                pass
             shutil.move(str(staging_path), str(collection_path))
+            try:
+                collection_path.chmod(0o600)
+            except OSError:
+                pass
             logger.debug("Saved collection '%s' to %s", collection, collection_path)
         except Exception as e:
             logger.error("Failed to save collection '%s': %s", collection, e)

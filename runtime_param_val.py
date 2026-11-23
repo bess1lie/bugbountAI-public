@@ -1,11 +1,7 @@
 import logging
-import json
 import unittest.mock as mock
-from pathlib import Path
-from typing import Any
 
 from framework.attack_graph import AttackGraph, AttackGraphBuilder
-from framework.intelligence.parameter_discovery import ParameterDiscovery
 from framework.auth.parameter_extractor import ParameterExtractor
 from framework.execution_engine import ExecutionEngine, ExecutionTask
 from framework.adapters.sqli import SQLiAdapter

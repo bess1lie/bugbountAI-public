@@ -98,9 +98,23 @@ class ConfigurationManager:
                 try:
                     with open(path, "r") as f:
                         file_data = json.load(f)
-                        self._merge_dict(final_config_dict, file_data)
-                except Exception as e:
-                    logger.error("ConfigurationManager: failed to load config file %s: %s", config_file, e)
+                    if not isinstance(file_data, dict):
+                        raise ConfigError(
+                            f"Configuration file '{path}' must contain a JSON object; "
+                            "copy configs/config.example.json and adapt it."
+                        )
+                    self._merge_dict(final_config_dict, file_data)
+                except json.JSONDecodeError as exc:
+                    # Do not echo file contents: they may contain credentials.
+                    raise ConfigError(
+                        f"Invalid JSON in configuration file '{path}' "
+                        f"(line {exc.lineno}, column {exc.colno}). "
+                        "Fix the file or remove it to use built-in defaults."
+                    ) from exc
+                except OSError as exc:
+                    raise ConfigError(
+                        f"Cannot read configuration file '{path}': {exc.strerror or 'permission denied'}."
+                    ) from exc
 
         # 3. Override with .env
         if env_file:
@@ -115,8 +129,10 @@ class ConfigurationManager:
                             key, value = line.split("=", 1)
                             # Simple mapping from ENV_VAR to config path (e.g., CONCURRENCY_MAX_WORKERS)
                             self._apply_env_override(final_config_dict, key.strip(), value.strip().strip('"').strip("'"))
-                except Exception as e:
-                    logger.error("ConfigurationManager: failed to load env file %s: %s", env_file, e)
+                except OSError as exc:
+                    raise ConfigError(
+                        f"Cannot read environment file '{path}': {exc.strerror or 'permission denied'}."
+                    ) from exc
 
         # 4. Override with OS environment variables
         # We scan for keys that match our config structure (e.g., RUNTIME_CONCURRENCY_MAX_WORKERS)
@@ -129,7 +145,10 @@ class ConfigurationManager:
             self._config = self._validate_and_create(final_config_dict)
         except Exception as e:
             logger.critical("ConfigurationManager: validation failed: %s", e)
-            raise ConfigError(f"Invalid configuration: {e}")
+            raise ConfigError(
+                f"Invalid configuration: {e}. Check RUNTIME_* environment variables "
+                "and the values in your configuration file; no secrets are printed here."
+            ) from e
 
     def _get_defaults(self) -> Dict[str, Any]:
         # Mirror the dataclass defaults

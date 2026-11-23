@@ -36,7 +36,16 @@ def _write_json(path: Path, data: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     staging = path.with_name(f".{path.name}.staging.tmp")
     staging.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")
+    try:
+        path.parent.chmod(0o700)
+        staging.chmod(0o600)
+    except OSError:
+        pass
     os.replace(staging, path)
+    try:
+        path.chmod(0o600)
+    except OSError:
+        pass
 
 
 def _is_checkpoint(data: Any) -> bool:

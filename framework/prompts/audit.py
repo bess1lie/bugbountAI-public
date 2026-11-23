@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from framework.prompts.models import PromptAuditEntry
-from framework.paths import get_logs_dir
+from framework.paths import get_logs_dir, secure_directory
 
 logger = logging.getLogger(__name__)
 
@@ -17,7 +17,7 @@ class PromptAudit:
 
     def __init__(self, audit_dir: str | Path | None = None):
         self._audit_dir = Path(audit_dir if audit_dir is not None else get_logs_dir() / "prompts")
-        self._audit_dir.mkdir(parents=True, exist_ok=True)
+        self._audit_dir = secure_directory(self._audit_dir)
         self._audit_path = self._audit_dir / "prompt_audit.log"
         self._entries: list[PromptAuditEntry] = []
         PromptAudit._instance = self
@@ -75,6 +75,10 @@ class PromptAudit:
         try:
             with open(str(self._audit_path), "a") as f:
                 f.write(entry.to_log_line() + "\n")
+            try:
+                self._audit_path.chmod(0o600)
+            except OSError:
+                pass
         except OSError as e:
             logger.warning("PromptAudit: failed to write audit log: %s", e)
 
