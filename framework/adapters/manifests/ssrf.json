@@ -1,0 +1,17 @@
+{
+  "id": "ssrf",
+  "version": "1.0",
+  "capability": "ssrf_detection",
+  "tool_name": "ssrf",
+  "description": "SSRF detection via cloud metadata, internal network, redirect chains, and DNS rebinding",
+  "requirements": [],
+  "health_check": "",
+  "default_timeout": 60,
+  "retry_policy": { "max_retries": 1, "backoff": "exponential" },
+  "inputs": [{ "name": "url", "type": "string", "description": "Target URL with parameters to test" }],
+  "outputs": [{ "name": "findings", "type": "object[]", "description": "SSRF findings with evidence" }],
+  "artifacts": { "format": "jsonl", "path": "workspace/artifacts/ssrf/" },
+  "cost": { "type": "http_requests", "estimate": "medium" },
+  "limitations": ["Cloud metadata endpoints may be behind WAF", "Internal network scanning may trigger IPS alerts"],
+  "autonomous_always": false
+}

@@ -1,0 +1,27 @@
+{
+  "name": "hypothesis.attack_surface_analysis",
+  "version": "1.0.0",
+  "template": "Analyze the following attack surface for domain {{domain}}:\n\n{{graph_summary}}\n\nBased on the attack surface above, list 1-3 likely vulnerability types with target, confidence (0-1), and evidence.",
+  "system_prompt": "You are a bug bounty reconnaissance analyst. Return JSON array of hypotheses.",
+  "category": "analysis",
+  "variables": [
+    {
+      "name": "domain",
+      "type": "str",
+      "required": true,
+      "description": "Target domain being analyzed"
+    },
+    {
+      "name": "graph_summary",
+      "type": "any",
+      "required": true,
+      "description": "Attack graph summary data"
+    }
+  ],
+  "description": "LLM-based attack surface analysis for hypothesis generation",
+  "status": "active",
+  "metadata": {
+    "source": "framework.hypothesis",
+    "replaces": "embedded_prompt_hypothesis_v1"
+  }
+}

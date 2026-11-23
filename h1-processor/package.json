@@ -1,0 +1,39 @@
+{
+  "name": "hackerone-vulnerability-processor",
+  "version": "1.0.0",
+  "description": "Automated HackerOne vulnerability verification, PoC generation, and report preparation tool",
+  "main": "hackerone-vulnerability-processor.js",
+  "scripts": {
+    "start": "node hackerone-vulnerability-processor.js",
+    "process": "node hackerone-vulnerability-processor.js",
+    "clean": "rm -rf h1-reports",
+    "reset": "rm -rf h1-reports && node hackerone-vulnerability-processor.js"
+  },
+  "keywords": [
+    "hackerone",
+    "bug-bounty",
+    "vulnerability",
+    "security",
+    "penetration-testing",
+    "ssrf",
+    "xss",
+    "rce",
+    "auth-bypass",
+    "disclosure"
+  ],
+  "author": "Security Automation",
+  "license": "MIT",
+  "engines": {
+    "node": ">=16.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yourusername/hackerone-vulnerability-processor"
+  },
+  "bugs": {
+    "url": "https://github.com/yourusername/hackerone-vulnerability-processor/issues"
+  },
+  "homepage": "https://github.com/yourusername/hackerone-vulnerability-processor#readme",
+  "dependencies": {},
+  "devDependencies": {}
+}

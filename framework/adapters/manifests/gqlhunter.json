@@ -1,0 +1,17 @@
+{
+  "id": "gqlhunter",
+  "version": "1.0",
+  "capability": "graphql_enumeration",
+  "tool_name": "gqlhunter",
+  "description": "GraphQL endpoint discovery and introspection via GQLHunter",
+  "requirements": ["gqlhunter"],
+  "health_check": "gqlhunter --version",
+  "default_timeout": 120,
+  "retry_policy": { "max_retries": 2, "backoff": "linear" },
+  "inputs": [{ "name": "urls", "type": "string[]", "description": "URLs to test for GraphQL endpoints" }],
+  "outputs": [{ "name": "endpoints", "type": "object[]", "description": "Discovered GraphQL endpoints and schema info" }],
+  "artifacts": { "format": "jsonl", "path": "workspace/artifacts/gqlhunter/" },
+  "cost": { "type": "http_requests", "estimate": "low" },
+  "limitations": ["Only finds publicly exposed GraphQL endpoints", "Schema introspection may be disabled"],
+  "autonomous_always": true
+}

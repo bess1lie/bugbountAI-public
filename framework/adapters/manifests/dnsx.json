@@ -1,0 +1,17 @@
+{
+  "id": "dnsx",
+  "version": "1.0",
+  "capability": "dns_resolution",
+  "tool_name": "dnsx",
+  "description": "DNS resolution and probing using ProjectDiscovery dnsx",
+  "requirements": ["dnsx"],
+  "health_check": "dnsx --version",
+  "default_timeout": 120,
+  "retry_policy": { "max_retries": 2, "backoff": "linear" },
+  "inputs": [{ "name": "domain_list", "type": "string[]", "description": "List of domains to resolve" }],
+  "outputs": [{ "name": "resolved", "type": "object[]", "description": "Resolved hosts with A records" }],
+  "artifacts": { "format": "jsonl", "path": "workspace/artifacts/dnsx/" },
+  "cost": { "type": "dns_queries", "estimate": "low" },
+  "limitations": ["Relies on public DNS infrastructure", "Rate limiting may apply"],
+  "autonomous_always": true
+}

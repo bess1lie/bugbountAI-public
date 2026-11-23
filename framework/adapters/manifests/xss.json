@@ -1,0 +1,17 @@
+{
+  "id": "xss",
+  "version": "1.0",
+  "capability": "xss_detection",
+  "tool_name": "xss",
+  "description": "Cross-Site Scripting detection via reflected payload testing",
+  "requirements": [],
+  "health_check": "",
+  "default_timeout": 60,
+  "retry_policy": { "max_retries": 1, "backoff": "exponential" },
+  "inputs": [{ "name": "url", "type": "string", "description": "Target URL with parameters to test" }],
+  "outputs": [{ "name": "findings", "type": "object[]", "description": "XSS findings with evidence" }],
+  "artifacts": { "format": "jsonl", "path": "workspace/artifacts/xss/" },
+  "cost": { "type": "http_requests", "estimate": "medium" },
+  "limitations": ["Only detects reflected XSS", "DOM-based XSS requires browser engine"],
+  "autonomous_always": false
+}

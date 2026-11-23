@@ -1,0 +1,33 @@
+{
+  "_comment": "Example runtime configuration. Copy to $BUGBOUNTAI_HOME/config/config.json and adapt. Domains are fictional; no credentials belong here.",
+  "environment": "local",
+  "data_home": "~/.local/share/bugbountai",
+  "program": {
+    "name": "Example Lab — Authorized Testing Only",
+    "id": "example_lab",
+    "platform": "local",
+    "contact": "security@example.invalid"
+  },
+  "scope": {
+    "path": "governance/scope.json",
+    "in_scope": [
+      "lab.example",
+      "*.lab.example"
+    ],
+    "out_of_scope": [
+      "admin.lab.example"
+    ],
+    "allowed_ports": [443],
+    "allowed_methods": ["GET", "HEAD"]
+  },
+  "runtime": {
+    "max_threads": 2,
+    "request_delay_seconds": 1.0,
+    "max_cycles": 5,
+    "kill_switch_file": "SYSTEM_PAUSED"
+  },
+  "notifications": {
+    "enabled": false,
+    "telegram_chat_id": "000000000"
+  }
+}

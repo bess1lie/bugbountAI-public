@@ -1,0 +1,46 @@
+{
+  "version": "1",
+  "scope_authority": "governance/scope.json",
+  "default": "deny",
+  "categories": {
+    "autonomous_always": [
+      "passive_recon",
+      "dns_resolve",
+      "port_scan_non_destructive",
+      "fingerprint",
+      "js_fetch_and_parse",
+      "graphql_introspect_read_only",
+      "path_enumeration_read_only_view",
+      "hypothesis_build",
+      "static_analysis"
+    ],
+    "never_even_with_approval": [
+      "dos",
+      "brute_force_credentials",
+      "credential_stuffing",
+      "account_lockout_test",
+      "write_to_live_data",
+      "third_party_impact",
+      "social_engineering",
+      "physical",
+      "out_of_scope_targets"
+    ],
+    "requires_human_confirmation": [
+      "active_poc_injection",
+      "active_poc_ssrf",
+      "active_poc_rce",
+      "active_poc_auth_bypass",
+      "active_poc_chain",
+      "any_authenticated_write_test",
+      "report_submit",
+      "unscoped_decision_branch"
+    ]
+  },
+  "rules": [
+    "If an action class is not listed in any category, treat as 'requires_human_confirmation'.",
+    "If an action class falls under never_even_with_approval, no human approval can authorise it.",
+    "scope.json is the authority on target coverage; this file is the authority on action classes.",
+    "Both must agree: in-scope per scope.json AND class permitted per action_policy.json.",
+    "VALIDATION -> POC_READY for any requires_human_confirmation class MUST go through governance/pending_approval.md."
+  ]
+}

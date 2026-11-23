@@ -1,0 +1,17 @@
+{
+  "id": "katana",
+  "version": "1.0",
+  "capability": "content_discovery",
+  "tool_name": "katana",
+  "description": "Web crawling and endpoint discovery using ProjectDiscovery katana",
+  "requirements": ["katana"],
+  "health_check": "katana --version",
+  "default_timeout": 600,
+  "retry_policy": { "max_retries": 1, "backoff": "linear" },
+  "inputs": [{ "name": "urls", "type": "string[]", "description": "Starting URLs to crawl" }],
+  "outputs": [{ "name": "endpoints", "type": "object[]", "description": "Discovered endpoints with metadata" }],
+  "artifacts": { "format": "jsonl", "path": "workspace/artifacts/katana/" },
+  "cost": { "type": "http_requests", "estimate": "medium" },
+  "limitations": ["May trigger rate limiting on aggressive sites", "JS crawling increases request volume"],
+  "autonomous_always": true
+}

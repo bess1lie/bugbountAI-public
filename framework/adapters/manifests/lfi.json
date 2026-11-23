@@ -1,0 +1,17 @@
+{
+  "id": "lfi",
+  "version": "1.0",
+  "capability": "lfi_detection",
+  "tool_name": "lfi",
+  "description": "Local File Inclusion detection via traversal, double encoding, wrappers, and source disclosure",
+  "requirements": [],
+  "health_check": "",
+  "default_timeout": 60,
+  "retry_policy": { "max_retries": 1, "backoff": "exponential" },
+  "inputs": [{ "name": "url", "type": "string", "description": "Target URL with parameters to test" }],
+  "outputs": [{ "name": "findings", "type": "object[]", "description": "LFI findings with evidence" }],
+  "artifacts": { "format": "jsonl", "path": "workspace/artifacts/lfi/" },
+  "cost": { "type": "http_requests", "estimate": "low" },
+  "limitations": ["WAF may block directory traversal sequences", "PHP wrappers only work on PHP-based applications"],
+  "autonomous_always": false
+}

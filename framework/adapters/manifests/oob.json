@@ -1,0 +1,17 @@
+{
+  "id": "oob",
+  "version": "1.0",
+  "capability": "oob_detection",
+  "tool_name": "oob",
+  "description": "Blind Out-of-Band detection via DNS/HTTP callback interactions for SQLi, XSS, SSRF, and CMDI",
+  "requirements": [],
+  "health_check": "",
+  "default_timeout": 120,
+  "retry_policy": { "max_retries": 2, "backoff": "exponential" },
+  "inputs": [{ "name": "url", "type": "string", "description": "Target URL with parameters to test" }],
+  "outputs": [{ "name": "findings", "type": "object[]", "description": "OOB findings with evidence" }],
+  "artifacts": { "format": "jsonl", "path": "workspace/artifacts/oob/" },
+  "cost": { "type": "http_requests", "estimate": "low" },
+  "limitations": ["Requires external callback server for confirmation", "DNS-based detection may be slow"],
+  "autonomous_always": false
+}

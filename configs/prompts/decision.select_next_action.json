@@ -1,0 +1,21 @@
+{
+  "name": "decision.select_next_action",
+  "version": "1.0.0",
+  "template": "Review the following candidates and return the task_id of the best next action:\n\n{{candidates_json}}\n\nThis is advisory only; final decision remains with the deterministic algorithm.",
+  "system_prompt": "You are a decision advisory system for bug bounty automation.",
+  "category": "decision",
+  "variables": [
+    {
+      "name": "candidates_json",
+      "type": "str",
+      "required": true,
+      "description": "JSON string of candidate actions"
+    }
+  ],
+  "description": "LLM advisory for selecting next action from candidates",
+  "status": "active",
+  "metadata": {
+    "source": "framework.decision_engine.strategies",
+    "replaces": "embedded_prompt_decision_v1"
+  }
+}

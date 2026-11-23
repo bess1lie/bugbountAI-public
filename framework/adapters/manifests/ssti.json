@@ -1,0 +1,17 @@
+{
+  "id": "ssti",
+  "version": "1.0",
+  "capability": "ssti_detection",
+  "tool_name": "ssti",
+  "description": "Server-Side Template Injection detection via multiple template engine payloads",
+  "requirements": [],
+  "health_check": "",
+  "default_timeout": 60,
+  "retry_policy": { "max_retries": 1, "backoff": "exponential" },
+  "inputs": [{ "name": "url", "type": "string", "description": "Target URL with parameters to test" }],
+  "outputs": [{ "name": "findings", "type": "object[]", "description": "SSTI findings with evidence" }],
+  "artifacts": { "format": "jsonl", "path": "workspace/artifacts/ssti/" },
+  "cost": { "type": "http_requests", "estimate": "low" },
+  "limitations": ["Only detects basic template injection", "Blind SSTI requires out-of-band detection"],
+  "autonomous_always": false
+}

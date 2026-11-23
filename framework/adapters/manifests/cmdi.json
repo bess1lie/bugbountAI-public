@@ -1,0 +1,17 @@
+{
+  "id": "cmdi",
+  "version": "1.0",
+  "capability": "command_injection_detection",
+  "tool_name": "cmdi",
+  "description": "Command Injection detection via time-based, output-based, and environment leak techniques",
+  "requirements": [],
+  "health_check": "",
+  "default_timeout": 120,
+  "retry_policy": { "max_retries": 1, "backoff": "exponential" },
+  "inputs": [{ "name": "url", "type": "string", "description": "Target URL with parameters to test" }],
+  "outputs": [{ "name": "findings", "type": "object[]", "description": "Command injection findings with evidence" }],
+  "artifacts": { "format": "jsonl", "path": "workspace/artifacts/cmdi/" },
+  "cost": { "type": "http_requests", "estimate": "medium" },
+  "limitations": ["Time-based detection may be unreliable on slow networks", "WAF may block special characters"],
+  "autonomous_always": false
+}

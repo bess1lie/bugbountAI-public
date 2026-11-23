@@ -1,0 +1,85 @@
+{
+  "model_version": "1-structural",
+  "description": "Модель оценки уверенности в гипотезе/находке. Только структура; численные значения и веса вводятся отдельным решением после калибровки.",
+  "principle": "Уверенность — не самооценка агента, а мера того, переживёт ли находка adversarial-ревью Reviewer'а и triage программы.",
+  "levels": {
+    "qualitative_scale": ["very_low", "low", "moderate", "high", "very_high"],
+    "confirmation_threshold": "CONFIRMED требует не ниже 'high'. 'moderate' → NEEDS_MORE_EVIDENCE, не 'почти CONFIRMED'."
+  },
+  "factors": {
+    "independent_confirmations": {
+      "description": "Количество независимых по способу подтверждений одной гипотезы.",
+      "components": ["distinct_methods_count", "distinct_evidence_instances_count"],
+      "rule": "Два совпадающих подтверждения одним методом = одно независимое.ethods различаются по принципу (static / dynamic / replay), не по параметрам вызова.",
+      "contribution": "Монотонно растёт с количеством; насыщается после фиксированного порога (определяется при калибровке)."
+    },
+    "evidence_quality": {
+      "description": "Качество собранных доказательств.",
+      "components": [
+        "completeness (есть ли full request + full response + step-by-step)",
+        "specificity (показывает ли ответ именно этот класс уязвимости, а не общий сигнал)",
+        "attribution (можно ли отнести сигнал к именно этому активу/эндпоинту)",
+        "tampering_resistance (ответ не мог быть получен из кэша/CDN/стороннего рендеринга)"
+      ],
+      "contribution": "Низкое quality по любому компоненту → потолок confidence = 'low', независимо от остальных факторов."
+    },
+    "reproducibility": {
+      "description": "Способность воспроизвести результат повторным вызовом.",
+      "components": ["reproduced_count", "reproduced_with_same_preconditions", "reproduced_across_sessions"],
+      "rule": "Однократный неповторимый результат → потолок 'low'. Воспроизводимость через сессии выше, чем в одной сессии.",
+      "contribution": "Монотонно растёт; при reproduced_count=0 → ровно 'very_low'."
+    },
+    "false_positive_probability": {
+      "description": "Вероятность, что результат технически правильный, но не является уязвимостью в смысле программы.",
+      "components": [
+        "matches_known_fp_pattern (сверка с knowledge/global/false_positives/)",
+        "requires_specific_environment (находка зависит от нестандартной конфигурации, отсутствующей у жерты)",
+        "requires_privileged_position (находка видна только изнутри Trust boundary)",
+        "scanner_noise (nuclei/default template без context-specific подтверждения)"
+      ],
+      "contribution": "Любой match с existing FP pattern → потолок 'low' и автоматический downgrade. Это третий из яростных фильтров (после duplicate и scope)."
+    },
+    "duplicate_probability": {
+      "description": "Вероятность, что находка уже известна программе / уже была сообщена.",
+      "components": [
+        "matches_known_duplicate (сверка с knowledge/global/duplicates/ и knowledge/programs/<id>/accepted_known/)",
+        "publicly_disclosed (паттерн публично описан для этой программы)",
+        "common_known_issue (широко известный класс для данной технологии, заведомо в backlog)",
+        "time_since_first_report_estimate"
+      ],
+      "contribution": "Высокая duplicate_probability → потолок 'low'; CONFIRMED возможно, но внутри фреймворка помечается duplicate_candidate и идёт на Reviewer-проверку перед Reporter."
+    },
+    "research_completeness": {
+      "description": "Полнота исследования поверхности, на которой предъявлена находка.",
+      "components": [
+        "surface_coverage_ratio (доля verified_surface, покрытого проверкой)",
+        "alternative_explanations_eliminated (конкурирующие benign-объяснения отсмотрены)",
+        "preconditions_explored (все предусловия воспроизведения проверены)",
+        "boundary_tests_done (граница trust boundary определена и проверена)"
+      ],
+      "contribution": "Низкая полнота → потолок 'moderate'; CONFIRMED требует полноту не ниже 'moderate' как структурного инварианта."
+    }
+  },
+  "composite_confidence": {
+    "description": "Composite — структурная комбинация факторов; формальная (аддитивная/минимум/лексикографическая) форма фиксируется при калибровке.",
+    "form_structure": "confidence = aggregate(independent_confirmations, evidence_quality, reproducibility) capped_by min(false_positive_ceiling, duplicate_ceiling, research_completeness_ceiling)",
+    "caps": {
+      "fp_ceiling": "Если false_positive_probability высокая → confidence не выше 'low'",
+      "duplicate_ceiling": "Если duplicate_probability высокая → confidence не выше 'low' + обязательная пометка duplicate_candidate",
+      "completeness_ceiling": "Если research_completeness низкая → confidence не выше 'moderate'"
+    }
+  },
+  "transitions": {
+    "PROPOSED": "confidence = начальная, из априора patterns",
+    "NEEDS_MORE_EVIDENCE": "confidence ∈ [very_low, moderate]",
+    "TESTED_POSITIVE": "confidence требует Reviewer adversarial → CONFIRMED только если ≥ high",
+    "CONFIRMED": "confidence ≥ high и все caps пройдены",
+    "REJECTED": "confidence в смысле подтверждения = very_low (technical failure)",
+    "FALSE_POSITIVE": "technical confidence был хотя бы moderate, но fp_ceiling сработал на triage или во время ревью"
+  },
+  "reviewer_role": {
+    "description": "Reviewer применяет confidence_model как adversarial-чек перед любой сменой статуса в сторону CONFIRMED.",
+    "mandatory_counterquestion": "Как это может оказаться ложноположительным, дубликатом или выходом за scope?",
+    "must_survive": "Конкретный контрпример-сценарий должен быть опровергнут; generic 'не похоже на ФП' — недопустимо."
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "id": "sqli",
+  "version": "1.0",
+  "capability": "sqli_detection",
+  "tool_name": "sqli",
+  "description": "SQL Injection detection via error-based, boolean-based, and time-based techniques",
+  "requirements": [],
+  "health_check": "",
+  "default_timeout": 60,
+  "retry_policy": { "max_retries": 1, "backoff": "exponential" },
+  "inputs": [{ "name": "url", "type": "string", "description": "Target URL with parameters to test" }],
+  "outputs": [{ "name": "findings", "type": "object[]", "description": "SQL injection findings with evidence" }],
+  "artifacts": { "format": "jsonl", "path": "workspace/artifacts/sqli/" },
+  "cost": { "type": "http_requests", "estimate": "medium" },
+  "limitations": ["Time-based detection may be unreliable on slow networks", "WAF/IPS may block test payloads"],
+  "autonomous_always": false
+}

@@ -1,0 +1,17 @@
+{
+  "schema_version": "1-structural",
+  "description": "6-axis budget defaults. Hard caps per execution; session aggregate enforced by Budget Manager.",
+  "axis": {
+    "time_seconds": null,
+    "http_requests": null,
+    "memory_mb": null,
+    "tokens": null,
+    "crawl_depth": null,
+    "child_processes": null
+  },
+  "session_aggregate": {
+    "max_tasks": null,
+    "soft_time_minutes": null,
+    "hard_time_minutes": null
+  }
+}

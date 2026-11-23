@@ -1,0 +1,71 @@
+{
+  "program": {
+    "name": "Example Corp — Authorized Lab",
+    "id": "example_lab",
+    "platform": "local",
+    "contact": "security@example.invalid",
+    "safe_harbor": false
+  },
+  "validity": {
+    "starts": null,
+    "ends": "2027-12-31T23:59:59Z",
+    "version": "2",
+    "status": "ACTIVE"
+  },
+  "scope_granularity": "hostname",
+  "path_level_scope": {
+    "supported": false,
+    "policy": "blocked_in_active_mode"
+  },
+  "in_scope": [
+    "lab.example",
+    "*.lab.example"
+  ],
+  "out_of_scope": [
+    "admin.lab.example",
+    "internal.lab.example"
+  ],
+  "allowed_ports": [
+    443
+  ],
+  "allowed_methods": [
+    "GET",
+    "HEAD",
+    "POST"
+  ],
+  "forbidden_techniques": [
+    "destructive",
+    "dos",
+    "active_scan_without_explicit_scope",
+    "path_level_scope"
+  ],
+  "allowed_poc_types": [
+    "passive"
+  ],
+  "rate_limits": {
+    "default_rps": 1,
+    "max_concurrency": 1,
+    "per_host": {
+      "lab.example": {"rps": 1, "concurrency": 1}
+    }
+  },
+  "auth_policy": {
+    "account_required": false,
+    "login_flow_allowed": false,
+    "lockout_threshold": null
+  },
+  "third_party_exclusions": [],
+  "live_data_policy": {
+    "writes_allowed": false,
+    "destructive_allowed": false
+  },
+  "active_scan": {
+    "allowed": false,
+    "requires_explicit_scope": true,
+    "requires_human_confirmation": true,
+    "path_level_scope_supported": false
+  },
+  "human_confirmation_required_for": [
+    "active_scan"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "id": "open_redirect",
+  "version": "1.0",
+  "capability": "open_redirect_detection",
+  "tool_name": "open_redirect",
+  "description": "Open Redirect detection via payload injection in redirect parameters",
+  "requirements": [],
+  "health_check": "",
+  "default_timeout": 30,
+  "retry_policy": { "max_retries": 1, "backoff": "exponential" },
+  "inputs": [{ "name": "url", "type": "string", "description": "Target URL with redirect parameters" }],
+  "outputs": [{ "name": "findings", "type": "object[]", "description": "Open redirect findings with evidence" }],
+  "artifacts": { "format": "jsonl", "path": "workspace/artifacts/open_redirect/" },
+  "cost": { "type": "http_requests", "estimate": "low" },
+  "limitations": ["Some redirects may be server-side and not detectable via HTTP response alone"],
+  "autonomous_always": false
+}

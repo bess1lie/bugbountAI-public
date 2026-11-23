@@ -1,0 +1,25 @@
+{
+  "id": "nuclei",
+  "version": "1.0",
+  "capability": "vulnerability_scanning",
+  "tool_name": "nuclei",
+  "description": "Template-based vulnerability scanning using ProjectDiscovery nuclei",
+  "requirements": ["nuclei"],
+  "health_check": "nuclei --version",
+  "default_timeout": 900,
+  "retry_policy": { "max_retries": 1, "backoff": "exponential" },
+  "inputs": [
+    { "name": "targets", "type": "string[]", "description": "Targets to scan" },
+    { "name": "templates", "type": "string[]", "description": "Template filter tags" }
+  ],
+  "outputs": [{ "name": "findings", "type": "object[]", "description": "Matched vulnerability findings" }],
+  "artifacts": { "format": "jsonl", "path": "workspace/artifacts/nuclei/" },
+  "cost": { "type": "http_requests", "estimate": "medium" },
+  "limitations": [
+    "Results depend on template quality",
+    "May produce false positives",
+    "Requires template updates"
+  ],
+  "autonomous_always": false,
+  "requires_approval": "vulnerability_scan_approval"
+}

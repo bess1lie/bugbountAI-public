@@ -1,0 +1,21 @@
+{
+  "id": "ffuf",
+  "version": "1.0",
+  "capability": "path_enumeration",
+  "tool_name": "ffuf",
+  "description": "Web path fuzzing using ffuf",
+  "requirements": ["ffuf"],
+  "health_check": "ffuf --version",
+  "default_timeout": 300,
+  "retry_policy": { "max_retries": 1, "backoff": "linear" },
+  "inputs": [
+    { "name": "target", "type": "string", "description": "Base URL to fuzz" },
+    { "name": "wordlist", "type": "string", "description": "Path to wordlist file" }
+  ],
+  "outputs": [{ "name": "results", "type": "object[]", "description": "Fuzzing results with status codes and sizes" }],
+  "artifacts": { "format": "jsonl", "path": "workspace/artifacts/ffuf/" },
+  "cost": { "type": "http_requests", "estimate": "high" },
+  "limitations": ["Can generate high request volume", "Requires wordlist file", "May be blocked by WAF"],
+  "autonomous_always": false,
+  "requires_approval": "path_enumeration_read_only_view"
+}

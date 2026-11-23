@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420" font-family="SF Mono,Monaco,Consolas,monospace">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0d1117"/><stop offset="100%" stop-color="#0d1117"/></linearGradient>
+    <filter id="glow"><feGaussianBlur stdDeviation="1"/></filter>
+  </defs>
+
+  <rect width="720" height="420" fill="url(#bg)"/>
+
+  <!-- Terminal window chrome -->
+  <rect x="16" y="12" width="688" height="396" rx="10" fill="#161b22" stroke="#30363d" stroke-width="1"/>
+  <rect x="16" y="12" width="688" height="32" rx="10" fill="#21262d"/>
+  <rect x="16" y="28" width="688" height="16" fill="#21262d"/>
+  <circle cx="36" cy="28" r="6" fill="#f85149"/>
+  <circle cx="56" cy="28" r="6" fill="#d29922"/>
+  <circle cx="76" cy="28" r="6" fill="#3fb950"/>
+  <text x="360" y="32" fill="#8b949e" font-size="12" text-anchor="middle">bugbountAI v5 — autonomous hunt</text>
+
+  <!-- Dashboard content -->
+  <!-- Top bar -->
+  <rect x="32" y="52" width="656" height="32" rx="6" fill="#0d419d11"/>
+  <text x="52" y="73" fill="#58a6ff" font-size="13" font-weight="700">Program: Example Bug Bounty</text>
+  <text x="340" y="73" fill="#8b949e" font-size="13">|</text>
+  <text x="360" y="73" fill="#e6edf3" font-size="13">Target: target.example.com</text>
+  <text x="620" y="73" fill="#3fb950" font-size="12">UPTIME 2h 13m</text>
+
+  <!-- Columns -->
+  <!-- Left column: Phase & Current -->
+  <rect x="32" y="96" width="210" height="140" rx="6" fill="#0d1117" stroke="#30363d" stroke-width="0.5"/>
+  <text x="48" y="118" fill="#8b949e" font-size="11" font-weight="600">PHASE</text>
+  <text x="48" y="140" fill="#58a6ff" font-size="18" font-weight="700">SQLi</text>
+  <text x="48" y="158" fill="#8b949e" font-size="11">Active Testing</text>
+  <line x1="48" y1="168" x2="226" y2="168" stroke="#30363d" stroke-width="0.5"/>
+  <text x="48" y="186" fill="#8b949e" font-size="11" font-weight="600">CURRENT</text>
+  <text x="48" y="206" fill="#e6edf3" font-size="13">Endpoint /api/cart</text>
+  <text x="48" y="224" fill="#8b949e" font-size="11">Speed 18 ep/min</text>
+
+  <!-- Center column: Coverage -->
+  <rect x="254" y="96" width="210" height="140" rx="6" fill="#0d1117" stroke="#30363d" stroke-width="0.5"/>
+  <text x="270" y="118" fill="#8b949e" font-size="11" font-weight="600">COVERAGE</text>
+  <text x="270" y="142" fill="#f0f6fc" font-size="13">XSS  ████████░░ 8/10</text>
+  <text x="270" y="162" fill="#3fb950" font-size="13">SQLi ██████████ 10/10</text>
+  <text x="270" y="182" fill="#e6edf3" font-size="13">SSRF █████░░░░░ 5/10</text>
+  <text x="270" y="202" fill="#e6edf3" font-size="13">LFI  ██████░░░░ 6/10</text>
+  <text x="270" y="222" fill="#8b949e" font-size="13">CMDI ████░░░░░░ 4/10</text>
+
+  <!-- Right column: Hypotheses -->
+  <rect x="476" y="96" width="212" height="140" rx="6" fill="#0d1117" stroke="#30363d" stroke-width="0.5"/>
+  <text x="492" y="118" fill="#8b949e" font-size="11" font-weight="600">HYPOTHESES</text>
+  <text x="492" y="146" fill="#d29922" font-size="22" font-weight="700">5</text>
+  <text x="530" y="146" fill="#8b949e" font-size="12">pending</text>
+  <text x="492" y="170" fill="#e6edf3" font-size="22" font-weight="700">2</text>
+  <text x="530" y="170" fill="#8b949e" font-size="12">suspicion</text>
+  <text x="492" y="194" fill="#58a6ff" font-size="22" font-weight="700">1</text>
+  <text x="530" y="194" fill="#8b949e" font-size="12">high probability</text>
+  <text x="492" y="218" fill="#3fb950" font-size="22" font-weight="700">0</text>
+  <text x="530" y="218" fill="#8b949e" font-size="12">confirmed</text>
+
+  <!-- Bottom: Queue -->
+  <rect x="32" y="248" width="656" height="70" rx="6" fill="#0d1117" stroke="#30363d" stroke-width="0.5"/>
+  <text x="48" y="270" fill="#8b949e" font-size="11" font-weight="600">QUEUE</text>
+  <text x="48" y="296" fill="#58a6ff" font-size="13">→ target.example.com</text>
+  <text x="260" y="296" fill="#8b949e" font-size="13">|</text>
+  <text x="280" y="296" fill="#e6edf3" font-size="13">api.example.com</text>
+  <text x="480" y="296" fill="#8b949e" font-size="13">|</text>
+  <text x="500" y="296" fill="#e6edf3" font-size="13">app.example.com</text>
+
+  <!-- Stats bar -->
+  <rect x="32" y="330" width="656" height="60" rx="6" fill="#0d1117" stroke="#30363d" stroke-width="0.5"/>
+  <text x="80" y="358" fill="#f0f6fc" font-size="22" font-weight="700" text-anchor="middle">18,420</text>
+  <text x="80" y="378" fill="#8b949e" font-size="11" text-anchor="middle">requests</text>
+  <text x="220" y="358" fill="#f0f6fc" font-size="22" font-weight="700" text-anchor="middle">3,152</text>
+  <text x="220" y="378" fill="#8b949e" font-size="11" text-anchor="middle">URLs</text>
+  <text x="360" y="358" fill="#f0f6fc" font-size="22" font-weight="700" text-anchor="middle">821</text>
+  <text x="360" y="378" fill="#8b949e" font-size="11" text-anchor="middle">endpoints</text>
+  <text x="500" y="358" fill="#f0f6fc" font-size="22" font-weight="700" text-anchor="middle">41,920</text>
+  <text x="500" y="378" fill="#8b949e" font-size="11" text-anchor="middle">payloads</text>
+  <text x="630" y="358" fill="#3fb950" font-size="22" font-weight="700" text-anchor="middle">1</text>
+  <text x="630" y="378" fill="#8b949e" font-size="11" text-anchor="middle">finding</text>
+</svg>

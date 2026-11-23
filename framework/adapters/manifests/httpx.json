@@ -1,0 +1,17 @@
+{
+  "id": "httpx",
+  "version": "1.0",
+  "capability": "http_probing",
+  "tool_name": "httpx",
+  "description": "HTTP probing and fingerprinting using ProjectDiscovery httpx",
+  "requirements": ["httpx"],
+  "health_check": "httpx --version",
+  "default_timeout": 180,
+  "retry_policy": { "max_retries": 2, "backoff": "exponential" },
+  "inputs": [{ "name": "urls", "type": "string[]", "description": "URLs to probe" }],
+  "outputs": [{ "name": "probed", "type": "object[]", "description": "Live hosts with status codes, titles, tech" }],
+  "artifacts": { "format": "jsonl", "path": "workspace/artifacts/httpx/" },
+  "cost": { "type": "http_requests", "estimate": "low" },
+  "limitations": ["May not detect all technologies", "Some hosts may block automated probes"],
+  "autonomous_always": true
+}

@@ -1,0 +1,95 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.so
+*.egg-info/
+dist/
+build/
+.eggs/
+*.manifest
+*.spec
+pip-wheel-metadata/
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Type checking
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.ruff_cache/
+.pytest_cache/
+
+# Testing
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+coverage.xml
+*.cover
+*py,cover
+
+# Runtime data — state, logs, reports, outputs
+# User data lives in ~/.local/share/bugbountai (override: BUGBOUNTAI_HOME).
+# These rules cover legacy/relative paths and accidentally created artifacts.
+logs/
+reports/
+/recovery/
+/state_manager/
+/execution_engine/execution_journal/
+planner/planner_state.json
+/metrics/
+/exports/
+/workspace/
+/config/
+/config.json
+*.log
+
+# Session artifacts
+/session_recordings/
+/session_snapshots/
+/session_audit.log
+/attack_graph.json
+/campaign_report.json
+/findings_report.json
+/parameter_intelligence_report.json
+/SYSTEM_PAUSED
+
+# Workspace artifacts (hunting results, JS files, recon data)
+workspace/
+
+# Database
+*.sqlite
+*.db
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Archive — legacy/debug/experimental files preserved locally
+archive/
+
+# Planning / design documents (not runtime)
+_platform_preparation/
+bug_hunting_intelligence/
+execution_engine/
+tool_adapter_layer/
+
+# OS
+Thumbs.db
+ehthumbs.db
+
+# Empty placeholder files
+**/.keep

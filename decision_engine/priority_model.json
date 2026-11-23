@@ -1,0 +1,79 @@
+{
+  "model_version": "1-structural",
+  "description": "Модель приоритизации задач. Структура без численных значений. Численные веса вводятся позже отдельным решением после калибровки на реальных сессиях.",
+  "principle": "Задача с наивысшим приоритетом = максимум ожидаемого прироста информации при минимальной стоимости и минимальном риске.",
+  "parameters": {
+    "expected_value": {
+      "description": "Ожидаемая ценность результата действия, если оно успешно.",
+      "components": [
+        "impact_of_finding (если действие ведёт к подтверждению уязвимости)",
+        "information_gain (если действие расширяет знание поверхности даже без находки)",
+        "disambiguation_value (если действие различает конкурирующие гипотезы)"
+      ],
+      "depends_on": ["hypothesis_class", "target_surface_relevance", "program_bounty_class_fit"]
+    },
+    "confidence": {
+      "description": "Уверенность в том, что результат действия корректен и переживёт ревью.",
+      "structure_ref": "confidence_model.json",
+      "modifier": "Чем выше confidence в успехе действия, тем выше приоритет; но высокое confidence в уже-известном = низкий приоритет (см. novelty)."
+    },
+    "cost": {
+      "description": "Совокупная стоимость выполнения действия.",
+      "components": ["time_wall", "token_usage", "tool_resource"]
+    },
+    "time": {
+      "description": "Ожидаемое wall-clock время до получения результата.",
+      "components": ["tool_latency", "queue_wait", "human_approval_wait"],
+      "note": "human_approval_wait — отдельный множитель; действия, требующие подтверждения, не получают низкий приоритет из-за ожидания, но помечаются gate=human."
+    },
+    "token_usage": {
+      "description": "Ожидаемый расход токенов контекста на вызов, парсинг вывода и интерпретацию.",
+      "components": ["input_tokens", "output_tokens", "context_lift_tokens"],
+      "note": "Действия, требующие подъёма сырого транспорта в контекст, штрафуются."
+    },
+    "risk": {
+      "description": "Совокупный риск действия, декомпозированный по трём осям.",
+      "components": {
+        "scope_risk": "вероятность затронуть out-of-scope; проверяется двумя контурами scope",
+        "governance_risk": "попадание в requires_human_confirmation или never_even_with_approval",
+        "third_party_risk": "side-effect достижение хоста вне scope"
+      },
+      "modifier": "Любой never_even_with_approval → приоритет = 0 (запрет). Любой requires_human_confirmation → gate=human, приоритет сохраняется, но неисполнимый до approve."
+    },
+    "scope_confidence": {
+      "description": "Уверенность, что цель действия покрыта явным in_scope-правилом scope.json.",
+      "values_qualitative": ["explicit_match", "wildcard_match", "ambiguous", "unmatched"],
+      "rule": "ambiguous и unmatched → gate=default-deny; приоритет 0 без запроса подтверждения, за исключением case-by-case запроса на уточнение scope человеком."
+    },
+    "novelty": {
+      "description": "Мера новой информации, которую действие принесёт по сравнению с already-verified.",
+      "components": [
+        "signature_not_seen (target, action_type, params-hash) не встречалась ранее",
+        "surface_expansion (result обновит verified_surface актива)",
+        "hypothesis_state_transition (result переведёт хотя бы одну гипотезу в новый статус)",
+        "technology_understanding_delta (result обновит knowledge/global/technologies/)"
+      ],
+      "rule": "Действие с novelty=none запрещено как холостое повторение, независимо от другого скоринга."
+    }
+  },
+  "composite_priority": {
+    "description": "Приоритет задачи — структурная комбинация параметров. Точная формальная (например, аддитивная или мультипликативная) форма фиксируется отдельно на этапе калибровки.",
+    "form_structure": "priority = f(expected_value, confidence, scope_confidence, novelty) discounted_by (cost, time, token_usage, risk)",
+    "gate_conditions": [
+      "risk.scope_risk non-zero AND no explicit scope match → priority = 0",
+      "risk.governance_risk = never_even_with_approval → priority = 0",
+      "novelty = none → priority = 0",
+      "scope_confidence in [ambiguous, unmatched] → priority = 0 unless human clarification sought"
+    ],
+    "threshold": {
+      "name": "THETA",
+      "description": "Минимальный приоритет, при котором задача берётся в исполнение. Численное значение задаётся отдельно; на старте v1 — качественный порог 'явно выше нуля и не загорожен gate'."
+    }
+  },
+  "fatigue_handling": {
+    "description": "Защита от зацикливания на ветке без прироста.",
+    "counter": "fatigue_counter в state/program_state.json",
+    "increment_rule": "+1 за каждое завершённое действие, не давшее новой информации (novelty=none по post-factum оценке)",
+    "freeze_rule": "При counter >= fatigue_threshold ветка замораживается; актив переводится в NO_REPEAT или возвращается в SURFACE_ANALYSIS по решению Planner с обоснованием."
+  }
+}

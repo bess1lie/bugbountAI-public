@@ -1,0 +1,17 @@
+{
+  "id": "subfinder",
+  "version": "1.0",
+  "capability": "subdomain_enumeration",
+  "tool_name": "subfinder",
+  "description": "Fast passive subdomain enumeration using ProjectDiscovery subfinder",
+  "requirements": ["subfinder"],
+  "health_check": "subfinder --version",
+  "default_timeout": 120,
+  "retry_policy": { "max_retries": 2, "backoff": "linear" },
+  "inputs": [{ "name": "domain", "type": "string", "description": "Target domain" }],
+  "outputs": [{ "name": "hosts", "type": "string[]", "description": "Discovered subdomain hosts" }],
+  "artifacts": { "format": "jsonl", "path": "workspace/artifacts/subfinder/" },
+  "cost": { "type": "api_calls", "estimate": "low" },
+  "limitations": ["Only finds subdomains from passive sources", "May miss private/internal subdomains"],
+  "autonomous_always": true
+}
