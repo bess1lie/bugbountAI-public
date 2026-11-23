@@ -1,4 +1,13 @@
-# Sprint 5 — Active Vulnerability Detection
+# Sprint 5 — Active Vulnerability Detection (historical checkpoint)
+
+> **Historical document.** This checkpoint records the state of earlier
+> development sprints. Test counts (e.g. 73/73, 161/161, 1265 passed with 29
+> failures), tool claims (`ruff`/`mypy` clean), campaign names and branch state
+> are **outdated** for the current public source snapshot. Some sections
+> describe a later status than the heading suggests; they are preserved as
+> written. Current status: [README.md](README.md). Current offline test rules:
+> [CONTRIBUTING.md](CONTRIBUTING.md). No resume point is implied by this file
+> for the current snapshot.
 
 ## Sprint 5.1: Active Vulnerability Detection — COMPLETE
 

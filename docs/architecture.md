@@ -1,114 +1,131 @@
-# Architecture Overview
+# Architecture overview
 
-## High-Level Architecture
+This document maps the modules that exist in this source snapshot. It describes
+**implemented code**, not a validated autonomous capability; see
+[README.md](../README.md) for the current state,
+[ARCHITECTURE.md](../ARCHITECTURE.md) for the state-ownership specification and
+[THREAT_MODEL.md](../THREAT_MODEL.md) for control limits.
+
+## High-level architecture
 
 ```mermaid
 graph TD
-    CLI[CLI] --> Pipeline
+    CLI[CLI - framework/cli/main.py] --> Pipeline[PipelineOrchestrator]
+    Pipeline --> Gov[Governance / scope + policy]
     Pipeline --> DE[Decision Engine]
-    Pipeline --> Gov[Governance]
     DE --> Planner
     Planner --> EE[Execution Engine]
-    EE --> Adapters[Adapters]
+    EE --> Adapters[Adapters - active recon disabled]
     Adapters --> AG[Attack Graph]
-    AG --> HG[Hypothesis Generator]
-    HG --> KB[Knowledge Base]
-    KB --> Reviewer
-    Reviewer --> Reporter
-    Pipeline --> SM[State Manager]
-    Pipeline --> Rec[Recovery]
-    Pipeline --> Notif[Notifications → Telegram]
-
-    subgraph "Intelligence Layer"
-        SP[Scope Parser]
-        TP[Terms Parser]
-        TR[Tech Reasoner]
-        HR[Hypothesis Ranker]
-        PM[Program Memory]
-    end
-
-    subgraph "Tool Adapters"
-        Subfinder
-        DNSx
-        HTTPx
-        Katana
-        FFUF
-        SQLi[SQLi Detection]
-        XSS[XSS Detection]
-        SSTI[SSTI Detection]
-        SSRF[SSRF Detection]
-        CMDi[Command Injection]
-        LFI[LFI Detection]
-        OR[Open Redirect]
-        OOB[OOB Detection]
-    end
-
-    Pipeline --> IntelligenceLayer[Intelligence Layer]
+    AG --> Hyp[Hypothesis / intelligence chain]
+    Hyp --> Veto[VETO gate + replay verification]
+    Veto --> Review[Reviewer]
+    Review --> Report[Reporter]
+    Pipeline --> SM[State Manager + checkpoints]
+    SM --> Rec[Recovery]
+    Pipeline --> Notif[Notifications - Console / optional Telegram]
+    CLI --> Runtime[Runtime control - status/checkpoint/rollback/halt]
 ```
 
-## Component Overview
+## Component overview
 
 ### CLI (`framework/cli/main.py`)
-Entry point. Supports `scan`, `resume`, `status`, `recover`, `checkpoint`, `adapters`, and more.
+Entry point: `python -m framework.cli.main`. Introspection commands (`--help`,
+`validate`, `capabilities`, `adapters`, `providers --list`, `status`, `doctor`,
+`metrics`, `veto --stats`, `prompts --list`, `graph --summary`, `checkpoint --list`,
+`exploit --stats`, `discover --list`) work offline. State-changing commands
+need initialized data under `BUGBOUNTAI_HOME` and explicit authorization.
+`runtime {status,checkpoint,rollback,halt}` delegates to the operational runtime.
 
 ### Pipeline (`framework/pipeline.py`)
-The central orchestrator. Manages the hunt lifecycle: initialize → recon → discovery → hypothesis → testing → verification → reporting.
+`PipelineOrchestrator` owns one human-guided cycle: scope gate → intelligence
+chain → decision → plan → execute → graph update → tech/path discovery →
+vulnerability adapters → VETO/replay evaluation → checkpoint → notifications.
+`run_cycle()` is non-re-entrant; `run_continuous()` exists in source but there
+is no unattended "hunt and report" mode in this snapshot.
 
-### Decision Engine (`framework/decision_engine/`)
-Selects the next task from the queue based on priority, novelty, and risk scoring. Uses a multi-gate system: novelty, scope, governance, fatigue, and theta thresholds.
+### Governance (`framework/governance/`)
+`ScopeValidator` (host, validity, status, port/method, forbidden techniques,
+fail-closed path-scope rejection), `ActionPolicyValidator` (default-deny action
+classes), `ApprovalTracker` (plain Markdown pending queue),
+`RequestGuard` (per-request URL checks) and `EgressGuard` (connect-time IP
+vetting and DNS pinning for guarded transports). Coverage is per client, not
+global. `active_tools_policy.py` disables the five subprocess scanners
+fail-closed.
 
-### Planner (`framework/planner/`)
-Translates Decision Engine tasks into executable subtask DAGs. Schedules adapter executions with dependency ordering and budget awareness.
+### Decision Engine and Planner (`framework/decision_engine/`, `framework/planner/`)
+Task selection from `task_queue.json`, priority/novelty/risk scoring, and DAG
+plan construction with budget awareness. Plans and blocked/subtask state are
+persisted; the planner's own state file lives under `BUGBOUNTAI_HOME/planner/`.
 
 ### Execution Engine (`framework/execution_engine.py`)
-Executes subtasks by invoking registered adapters. Handles timeouts, retries, and result collection.
+Runs registered capabilities through adapters, records outcomes and applies the
+target-level governance gate before dispatch.
 
 ### Adapters (`framework/adapters/`)
-Tool wrappers for security scanners. Each adapter has a manifest and result model. Two categories:
-- **Recon**: subfinder, dnsx, httpx, katana, ffuf
-- **Vulnerability**: sqli, xss, ssti, ssrf, cmdi, lfi, open_redirect, oob
+- **Recon wrappers** (subfinder, dnsx, httpx, katana, ffuf): source only;
+  execution is fail-closed disabled in this snapshot.
+- **Vulnerability adapters**: sqli, xss, ssti, ssrf, cmdi, lfi, open_redirect,
+  oob — detection reliability has not been measured.
+- HTTP clients that use `guarded_httpx_client()` / `GuardedHTTPAdapter` get URL
+  and connection-level checks; other paths are not automatically covered.
 
-### Attack Graph (`framework/attack_graph.py`)
-In-memory graph of discovered assets: URLs, endpoints, technologies, headers, parameters. Edges represent relationships (parent-child, redirect chains, dependency).
+### Attack graph (`framework/attack_graph.py`)
+In-memory nodes/edges for assets, URLs, endpoints, technologies and evidence,
+with size limits and pruning. `export_json()` / `import_json()` exist; the
+pipeline can export to `$BUGBOUNTAI_HOME/graphs/attack_graph.json` (see
+[ARCHITECTURE.md](../ARCHITECTURE.md)). The graph is not tamper-protected.
 
-### State Manager (`framework/state_manager/`)
-Persistent state layer with JSON-backed file storage, audit logging, FSM tracking, and checkpoints.
+### Verification (`framework/veto/`, `framework/reviewer/`, `framework/reporter/`)
+`VetoGate` assigns evidence stages (DISCOVERED → … → REPORTABLE),
+`ReplayVerifier` checks baseline/exploit consistency, and reviewer/reporter
+modules generate Markdown/HTML/JSON output with CVSS/CWE/OWASP metadata. These
+are evidence-handling components; no false-positive rate is validated.
 
-### Recovery (`framework/recovery/`)
-Boot sequence that validates state consistency, repairs corrupt files, and hands control back to the Planner.
+### State and recovery (`framework/state_manager/`, `framework/recovery/`)
+`StateManager` is the single gateway for state JSON files, with revision
+counter, role checks, advisory schema validation and audit trail. Checkpoints
+and the 16-step recovery boot sequence are implemented; the files are local and
+unsigned (see [docs/state-machine.md](state-machine.md) and
+[THREAT_MODEL.md](../THREAT_MODEL.md#9-checkpoint-tampering)).
 
-### Notifications (`framework/notifications/`)
-Multi-provider notification system (Telegram, Console, Webhook, Email, Matrix). Filtered to 9 operational events to avoid noise.
+### Runtime (`framework/runtime/`)
+`Orchestrator`, `KillSwitch`, `CheckpointManager`, `RuntimeCLI` and supporting
+services implement `runtime status|checkpoint|rollback|halt`. The kill switch
+publishes `SYSTEM_HALT` on the event bus; there is no file-watcher kill switch
+in this snapshot.
 
-## Data Flow
+### Notifications (`framework/notifications/`, `framework/events/`)
+`EventBus` → subscribers → `NotificationManager` (filters, dedup, severity,
+queue) → providers. Console is always registered; Telegram is added only when a
+token and chat ID are configured. Other provider classes are importable but not
+auto-registered. See [docs/notifications.md](notifications.md).
+
+### Data home (`framework/paths.py`)
+All mutable campaign data belongs under `BUGBOUNTAI_HOME` (default
+`~/.local/share/bugbountai`) with `0700` directories, `0600` sensitive files,
+symlink/traversal rejection and atomic writes where the helpers are used. Some
+governance defaults still point at tracked synthetic examples; see
+[DATA_HANDLING.md](../DATA_HANDLING.md).
+
+## Data flow (implemented paths)
 
 ```
-Target → Recon Adapters → Attack Graph → Hypothesis Generator
-                                         ↓
-                                   Knowledge Base
-                                         ↓
-                         Decision Engine ← Reviewer
-                              ↓
-                          Planner
-                              ↓
-                      Execution Engine
-                              ↓
-                    Vulnerability Adapters
-                              ↓
-                      Exploit Confirmer
-                              ↓
-                          Reporter
-                              ↓
-                     Telegram Notification
+Target (local lab) → scope/action gate → Decision Engine → Planner
+                  → Execution Engine → adapters (recon disabled)
+                  → Attack Graph → intelligence chain / hypotheses
+                  → VETO gate + replay verification → Reviewer → Reporter
+                  → State Manager / checkpoints → notifications (Console / Telegram)
 ```
 
-## Key Design Decisions
+## Key design decisions
 
 | Decision | Rationale |
-|----------|-----------|
-| Async pipeline with sync adapters | Adapters run external tools; pipeline loop is async for scheduling |
-| JSON state persistence | Human-debuggable, no database dependency |
-| In-memory Attack Graph | Fast traversal, checkpointed to state periodically |
-| Thread pool for vuln testing | 4 concurrent adapter executions for parallel testing |
-| Callback server for OOB detection | Local HTTP server for blind SSRF/XSS callbacks |
-| Notification event filtering | Only 9 operational events reach Telegram; internal diagnostics stay in logs |
+|---|---|
+| Human-guided cycle, no autonomous hunt | Authorization and scope review remain the operator's responsibility |
+| Fail-closed disabled subprocess scanners and CDP endpoints | Child-process and WebSocket traffic cannot be covered by the in-process guards |
+| URL checks plus optional connect-time IP pinning | Reduces scope/DNS-rebinding risk per guarded client, not globally |
+| JSON state under `BUGBOUNTAI_HOME` | Human-debuggable, no database dependency; helpers enforce restrictive permissions |
+| In-memory attack graph with optional export | Fast traversal; export available for reports/checkpoint-style snapshots |
+| VETO/replay stages instead of automatic confirmation | Staged evidence handling without claiming measured detection efficacy |
+| Per-provider notification filtering | Console always available; external delivery only with explicit configuration |

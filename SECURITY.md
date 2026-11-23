@@ -1,60 +1,80 @@
 # Security Policy
 
-## Supported Versions
+This repository is a **pre-1.0 public source snapshot** of a human-guided bug
+bounty assistant. It is not an autonomous scanner and not a supported release.
+See [README.md](README.md) for the current state and
+[THREAT_MODEL.md](THREAT_MODEL.md) for the limits of the controls described here.
 
-| Version | Supported |
+## Supported versions
+
+| Version | Status |
 |---|---|
-| Public candidate (`852778e`) | Pre-release; see [README.md](README.md#current-state-snapshot-852778e) |
-| 0.3.x and earlier | Not supported |
+| Source snapshot in this repository | Pre-1.0, no release or patch SLA |
+| Earlier RC/checkpoint milestones (0.x, Sprint 5, etc.) | Historical only; see [CHANGELOG.md](CHANGELOG.md) and [CHECKPOINT.md](CHECKPOINT.md) |
 
-## Reporting a Vulnerability
+There is no maintained release branch and no backport policy. Security fixes
+apply to the current source snapshot only.
 
-If you discover a security vulnerability in bugbountAI, report it privately
-through the repository's private vulnerability-reporting channel (GitHub
-Security Advisory / private maintainer contact). Do not open a public issue.
+## Reporting a vulnerability
 
-**Do NOT open a public GitHub issue** — especially not one containing tokens,
-cookies, session data or reproduction output from a real program. Do not include
-real target names, private program data or live credentials in a report.
+Report vulnerabilities privately through GitHub's private vulnerability
+reporting (Security Advisory) or a private maintainer contact. **Do not open a
+public issue** — especially not one containing tokens, cookies, session data,
+private program names or reproduction output from a real target.
 
 Include:
 
-- Description and impact
-- Steps to reproduce with synthetic/local data
-- Affected version or commit
-- Suggested fix, if available
+- description and impact;
+- steps to reproduce against **synthetic/local fixtures**;
+- affected commit or file paths;
+- a suggested fix, if you have one.
 
-We review reports as capacity allows. No response-time or patch-time SLA is
-guaranteed.
+Reports are reviewed as capacity allows. No response-time or patch-time SLA is
+guaranteed. Verified reports can be acknowledged in the release notes if the
+reporter wants.
 
 ### Test isolation and target restrictions
 
-- Tests must run fully offline against local fixtures/mocks and a temporary
-  `BUGBOUNTAI_HOME`; never use the real data home or tracked files as a store.
-- Never point a test, smoke script or manual check at a third-party host, and
-  never run recon/adapters (`subfinder`, `dnsx`, `httpx`, `katana`, `ffuf`, ...)
-  against external targets. Active subprocess scanners are fully disabled in
-  this public version because their network I/O is not sandboxed or egress-
-  controlled (see [THREAT_MODEL.md](THREAT_MODEL.md#4-subprocess-egress)).
+- Tests run fully offline with local fixtures/mocks and a fresh temporary
+  `BUGBOUNTAI_HOME` (see [CONTRIBUTING.md](CONTRIBUTING.md)). Never use the real
+  data home or tracked files as a data store.
+- Never point a test, smoke script or manual check at a third-party host. The
+  offline suite uses `MockTransport`/mocks; no external target is contacted.
+- The five active subprocess scanners (`subfinder`, `dnsx`, `httpx`, `katana`,
+  `ffuf`) are **fail-closed disabled** in this snapshot. There is no opt-in via
+  environment variables, scope files or confirmation flags; the adapters return
+  a disabled result and `install_runner_guard()` rejects the binaries at the
+  process launcher. The code is kept for study only and must not be executed
+  (see [THREAT_MODEL.md](THREAT_MODEL.md#4-subprocess-egress)).
+- CDP/browser endpoint imports are disabled in the public profile as well:
+  `assert_cdp_endpoint_allowed()` rejects the usual `127.0.0.1` IP literal and
+  `websockets.connect()` is not covered by the guarded HTTP transports.
 - Keep real sessions, cookies, scopes and reports outside the repository; use
-  `*.example` / `*.invalid` synthetic domains for all fixtures.
+  `*.example` / `*.invalid` synthetic domains in all fixtures.
 
-## Secrets Handling
+## Secrets handling
 
-- Secrets come from environment variables / `.env`; `.env` is git-ignored and
+- Secrets come from environment variables / `.env`. `.env` is git-ignored and
   `.env.example` contains placeholders only.
-- `framework/runtime/secrets.py` is the typed wrapper for environment secrets.
-- Telegram (`TELEGRAM_BOT_TOKEN`), LLM (`OPENAI_API_KEY`) and bug bounty platform
-  (`HACKERONE_USERNAME`) values must be throwaway/local for this candidate.
-- Browser sessions, cookies, JWTs, `tokens.json`, `headers.json`, `*.loro` files,
-  logs, findings and attack graphs belong under `BUGBOUNTAI_HOME` (default
-  `~/.local/share/bugbountai`, see `framework/paths.py`), outside the
-  repository. The `paths.py` writing helpers enforce `0700` directories,
-  `0600` sensitive files, symlink/traversal checks and atomic writes where they
-  are used. Governance defaults still use tracked example files in this
-  snapshot — see [DATA_HANDLING.md](DATA_HANDLING.md).
-- Never commit real program data or session material; use synthetic fixtures in
-  tests. `governance/pending_approval.md` is tracked — keep it synthetic too.
+- `framework/runtime/secrets.py` provides `SecretsManager` with
+  `get()` / `get_required()` / `validate()` for environment configuration. It
+  is a small configuration wrapper, **not** a cryptographic vault.
+- Telegram (`TELEGRAM_BOT_TOKEN`), LLM (`OPENAI_API_KEY`) and platform
+  (`HACKERONE_USERNAME`) values must be throwaway/local for this snapshot. No
+  real tokens or accounts are included.
+- Browser sessions, cookies, JWTs, `tokens.json`, `headers.json`, `*.loro`
+  files, logs, findings and attack graphs belong under `BUGBOUNTAI_HOME`
+  (default `~/.local/share/bugbountai`, see [DATA_HANDLING.md](DATA_HANDLING.md)),
+  outside the repository. The `framework/paths.py` helpers create directories
+  `0700` and sensitive files `0600`, reject traversal/symlinks and write
+  atomically **where they are used**.
+- Governance defaults still use tracked example files
+  (`governance/scope.json`, `governance/action_policy.json`,
+  `governance/pending_approval.md`). Keep them synthetic; for real local use pass
+  `Governance(...)`, `ScopeValidator(...)` and `ApprovalTracker(...)` paths under
+  `BUGBOUNTAI_HOME` (see [docs/SCOPE_SETUP.md](docs/SCOPE_SETUP.md)).
+- Never commit real program data or session material. See
+  [DATA_HANDLING.md](DATA_HANDLING.md) for inspection and deletion commands.
 
 ### Pre-commit checklist
 
@@ -63,24 +83,28 @@ guaranteed.
 git diff --cached --name-only | grep -E '(^|/)\.env($|\.)' && echo "STOP: .env is staged!"
 
 # Runtime artifacts must not be staged
-git diff --cached --name-only | grep -E 'session_snapshots|session_audit|session_recordings|h1-reports|workspace/|logs/|findings_report|attack_graph' \
+git diff --cached --name-only | grep -E 'session_snapshots|session_recordings|h1-reports|workspace/|logs/|findings_report|attack_graph|state_manager/|pending_approval' \
   && echo "STOP: sensitive runtime artifact is staged!"
 
 # Quick accidental-secret check (not a substitute for gitleaks)
 git diff --cached -U0 | grep -E 'ghp_|github_pat_|Bearer [A-Za-z0-9]|eyJ[A-Za-z0-9_-]{10,}'
+
+# Confirm no tracked file was modified by tests
+git status --porcelain --untracked-files=no
 ```
 
-CI runs `gitleaks detect` over the **full history** with output redacted. Real
-credentials are never passed to the workflow; the checkout does not persist
-credentials and the job token is read-only `contents`.
+CI (`.github/workflows/ci.yml`) checks out full history without persisting
+credentials, runs the offline suite, verifies the tracked tree is clean, runs
+full-history `gitleaks detect --redact` and `pip-audit`, and uses pinned action
+SHAs and a read-only `contents` token. No repository secrets are consumed.
 
 ### Never commit session snapshots, cookies or `loro` files
 
 Browser session snapshots, cookie jars, headers with Authorization values,
 localStorage/sessionStorage dumps, CDP profiles and `*.loro` files are live
 credentials. Store them outside the repository with restricted permissions
-(`chmod 700`), reference them only via local configuration, and check
-`git status --porcelain` before every commit.
+(`0700` directories, `0600` files), reference them only via local configuration
+and check `git status --porcelain` before every commit.
 
 ## If secrets are found in history
 
@@ -98,26 +122,20 @@ credentials. Store them outside the repository with restricted permissions
    `git rev-list --all`). A new commit that deletes a file is not sufficient.
 6. Document what was rotated and when — never the secret values themselves.
 
-## Security architecture (current, qualified)
+## Security controls and their real limits
 
-- Governance scope and action policy exist in `governance/`; the target gate is
-  in `framework/execution_engine.py`, and a per-request host guard exists in
-  `framework/governance/request_guard.py` for the HTTP clients that use it.
-- This is **not** guaranteed enforcement: some code paths (manual `urllib`
-  redirects, subprocess tools) are outside the guard; port/method/IP are not
-  checked. See [THREAT_MODEL.md](THREAT_MODEL.md).
-- Checkpoints and scope/approval files are plain local files without
-  cryptographic integrity. Treat the local machine as trusted and keep these
-  files away from untrusted input.
-- Active subprocess scanners are **fully disabled in this public version**;
-  subprocess network egress is not sandboxed and there is no OS-level egress
-  control. DNS pinning is partial (guarded `httpx` only); proxy/CONNECT tunnels
-  and IDN hostnames are not handled.
+| Control | Where | What it actually does | Limit |
+|---|---|---|---|
+| Governance policy | `framework/governance/` | `scope.json` host patterns, validity window/status, port/method allowlists, forbidden techniques; `action_policy.json` default-deny action classes; approval requests appended to `pending_approval.md` | Plain files, no signatures or role separation; `rate_limits` is not enforced; path-level scope fails closed (unsupported); a human must verify authorization |
+| Per-request guard | `framework/governance/request_guard.py` | `check_url()` validates scheme, host (IDN/punycode, IP literals rejected), port and method; redirect hooks run for guarded `httpx` clients and wired `requests` callers | Only clients that use the guard; unguarded sockets/third-party libraries are outside it |
+| Connection-level egress guard | `framework/governance/egress_guard.py` | Resolves A/AAAA at connect time, denies private/link-local/reserved/transition ranges and pins the vetted IP while keeping original Host/SNI | Guarded `httpx`/`requests` transports only; one connect-time check; no OS-level egress control |
+| Fail-closed tool policy | `framework/governance/active_tools_policy.py` | Disables the five active recon binaries at adapter level and at the launcher; no opt-in | Other subprocesses are not sandboxed; do not re-enable without isolation and external egress filtering |
+| Data-home helpers | `framework/paths.py` | `0700` directories, `0600` sensitive files, symlink/traversal rejection, atomic writes | Guarantees apply only where the helpers are used; no encryption at rest |
+| Static security checks | `framework/security/auditor.py` | Heuristics for path traversal, command injection, secrets, prompt injection and LLM output | Not a runtime boundary; no validated detection rate |
+| CI scanning | `.github/workflows/ci.yml` | Full-history secret scan, dependency audit, offline tests | Not a substitute for local review; does not inspect runtime artifacts that were never committed |
 
-See [README.md](README.md#known-limitations) for the full limitation list and
-[CONTRIBUTING.md](CONTRIBUTING.md) for offline testing rules.
-
-## Acknowledgments
-
-We appreciate responsible disclosure. Contributors who report verified
-vulnerabilities will be acknowledged in the release notes if they wish.
+The runtime assumes a **trusted local machine and an authorized operator**. It
+is not a sandbox, not multi-tenant, and it cannot verify that you have
+permission to test a target. Scope is *reduced*, never eliminated. See
+[THREAT_MODEL.md](THREAT_MODEL.md) for residual risks and
+[README.md](README.md) for the current limitations list.

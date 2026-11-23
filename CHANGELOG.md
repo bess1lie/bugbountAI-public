@@ -2,7 +2,21 @@
 
 All notable changes to bugbountAI.
 
-## [0.4.0] — Sprint 5 Complete — 2026-07-06
+> **Historical document.** Entries below describe development milestones of the
+> original project. Version numbers, test counts, tool checks (`ruff`/`mypy`/
+> `pyright`) and "complete" claims reflect those milestones, **not** the current
+> public source snapshot. In this snapshot there is no lint/type configuration
+> or CI step, and no patch SLA. For what is actually usable today see
+> [README.md](README.md); for the current offline checks see
+> [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## [Unreleased]
+
+- Documentation aligned with the current source snapshot: security policy,
+  threat model, data handling, scope setup, architecture/pipeline/state and
+  notification docs. No runtime behavior changed.
+
+## [0.4.0] — Sprint 5 Complete — 2026-07-06 (historical)
 
 ### Added
 - **Active Vulnerability Detection** — 8 adapters (SQLi, XSS, SSTI, SSRF, Open Redirect, LFI, Command Injection, OOB)

@@ -1,324 +1,231 @@
-# Architecture
+# Architecture specification
 
-## 1. Subsystems and Responsibilities
+**Status:** This document is a design/specification snapshot of the runtime
+modules. Some details below describe intended invariants and historical audit
+findings; for the authoritative current-state summary see
+[README.md](README.md), for the module map see
+[docs/architecture.md](docs/architecture.md), and for control limits see
+[THREAT_MODEL.md](THREAT_MODEL.md). State files live under `BUGBOUNTAI_HOME`
+(default `~/.local/share/bugbountai`) via `framework/paths.py`; the
+repo-relative paths below are logical file names, not a suggestion to write into
+the repository (see [DATA_HANDLING.md](DATA_HANDLING.md)).
+
+## 1. Subsystems and responsibilities
 
 | Subsystem | Path | Responsibility |
 |---|---|---|
-| PipelineOrchestrator | `framework/pipeline.py` | Orchestrates one cycle: recon → intelligence → DE → planner → execute → graph update → vuln tests → exploit confirm → checkpoint. Owns `attack_graph`, `pstate`, `hg` lifecycle. |
-| DecisionEngine | `framework/decision_engine/` | Selects the next task from the task queue. Output: `Decision` with `task_id`, `is_idle`, `candidate`. |
-| Planner | `framework/planner/` | Builds and executes a plan (DAG of subtasks) for the selected task. Tracks replan count, blocked tasks. Skips COMPLETED/FAILED subtasks on resume. |
-| ExecutionEngine | `framework/execution_engine.py` | Runs adapter capabilities (subfinder, httpx, sqli, xss, etc.). Returns `ExecutionRecord` with success/failure and data. |
-| TargetManager | `framework/target_manager/` | Manages target lifecycle: QUEUED → SCANNING → COMPLETED. Single owner of `mark_scanning()`. SSOT file: `targets.json`. |
-| StateManager | `framework/state_manager/` | Single gateway for all state file reads/writes. Atomic write via staging + rename. Audit trail. Role-based permission checks. Schema validation (advisory). |
-| RecoveryManager | `framework/recovery/manager.py` | 16-step boot sequence on restart. Fixes corruption, restores checkpoints, rebuilds planner state if needed. All state writes go through StateManager. |
-| HypothesisGenerator | `framework/hypothesis.py` | Generates and manages hypotheses from AttackGraph. Persists to `hypothesis_state.json`. |
-| AttackGraph | `framework/attack_graph.py` | In-memory graph of discovered assets (subdomains, URLs, technologies, endpoints). Mutation only through public API (`add_node`, `remove_node`, `add_edge`, `remove_edge`, `clear`). No external direct `nodes`/`edges` mutation. |
-| BugHuntingIntelligence | `framework/hypothesis.py` (extended) | Evidence correlation, confidence propagation, hypothesis ranking, deduplication, technology reasoning. |
-| Governance | `framework/governance/` | Scope validation, action policy (default-deny), technique usage tracking. |
-| MetricsCollector | `framework/metrics/` | Collects runtime metrics. Thread-safe via `threading.Lock`. |
-| EventBus | `framework/events/bus.py` | Pub/sub event system. Thread-safe via `threading.Lock`. |
-| NotificationManager | `framework/notifications/` | Sends notifications (Telegram, console, etc.) for findings, phase changes, errors. |
-| ExploitConfirmer | `framework/exploit/confirmer.py` | Auto-confirms findings. Thread-safe via `threading.Lock`. |
-| PromptRegistry | `framework/prompts/` | Loads, caches, and serves LLM prompts. Never embedded in Python modules. |
+| PipelineOrchestrator | `framework/pipeline.py` | Orchestrates one human-guided cycle: scope gate → intelligence → decision → plan → execute → graph update → vuln tests → VETO/replay → checkpoint → notify. Owns `attack_graph`, `pstate` lifecycle. |
+| DecisionEngine | `framework/decision_engine/` | Selects the next task from `task_queue.json`; returns a decision with `task_id`, `is_idle`, `candidate`. |
+| Planner | `framework/planner/` | Builds/executes a DAG of subtasks; tracks replan count and blocked tasks; skips COMPLETED/FAILED subtasks on resume. Owns planner-internal state. |
+| ExecutionEngine | `framework/execution_engine.py` | Runs adapter capabilities and returns `ExecutionRecord`; applies the target-level governance gate. |
+| TargetManager | `framework/target_manager/` | Manages target lifecycle (`NEW/QUEUED/SCANNING/COMPLETED/...`), single owner of `mark_scanning()`. |
+| StateManager | `framework/state_manager/` | Single gateway for canonical state JSON: atomic staging+rename, audit trail, role-based writes, advisory schema validation, cross-file invariants. |
+| RecoveryManager | `framework/recovery/manager.py` | 16-step boot sequence; repairs corruption, restores checkpoints, rebuilds planner state. Writes via StateManager with `skip_invariants=True`. |
+| HypothesisGenerator | `framework/hypothesis.py` | Generates hypotheses from AttackGraph; persists to `hypothesis_state.json`. |
+| BugHuntingIntelligence | `framework/hypothesis.py`, `framework/intelligence/` | Evidence correlation, ranking, deduplication, technology reasoning. |
+| Governance | `framework/governance/` | Scope validation, action policy (default deny), approvals, request guard, connection-level egress guard, fail-closed tool policy. |
+| MetricsCollector | `framework/metrics/` | Runtime metrics, thread-safe with `threading.Lock`. |
+| EventBus | `framework/events/bus.py` | Pub/sub, thread-safe with `threading.Lock`. |
+| NotificationManager | `framework/notifications/` | Console + optional Telegram delivery; filters, dedup, queue, providers. |
+| VETO gate | `framework/veto/` | Evidence scoring, staged finding lifecycle, replay verification and quality report. |
+| ExploitConfirmer | `framework/exploit/confirmer.py` | PoC/confirmation model retained; pipeline now uses VETO stages for findings. |
+| PromptRegistry | `framework/prompts/` | Loads/caches prompts from `configs/prompts/`; prompts are not embedded in Python modules. |
 
-## 2. State Ownership (Single Source of Truth)
+## 2. State ownership (single source of truth)
 
-Every state file has exactly ONE canonical writer class. All writers use `StateManager.write()`.
+Canonical state files have one writer role, mediated by `StateManager.write()`.
+Files listed as "via StateManager" use its staging + `os.replace()` path;
+audit entries are appended to `$BUGBOUNTAI_HOME/logs/audit_log`.
 
-| State File | Canonical Writer | Other Writers | Via StateManager |
-|---|---|---|---|
-| `targets.json` | `TargetManager` | — | ✅ |
-| `current_state.json` | `PipelineOrchestrator` | Planner, DE, Recovery | ✅ (Role.RECOVERY) |
-| `task_queue.json` | `DecisionEngine` | Planner, ConfirmationManager, Recovery | ✅ |
-| `hypothesis_state.json` | `PipelineOrchestrator` | Recovery | ✅ |
-| `research_state.json` | *(orphan — written by Recovery during boot)* | — | ✅ |
-| `session_state.json` | `PipelineOrchestrator` | — | ✅ |
-| `technique_usage.json` | `TechniqueUsageTracker` | — | ✅ |
-| `exploit_state.json` | `ExploitConfirmer` | — | ✅ |
+| State file | Canonical writer | Other registered writers |
+|---|---|---|
+| `targets.json` | TargetManager | Planner, Analyst, Validator, Reviewer, Recovery |
+| `current_state.json` | PipelineOrchestrator | Planner, Validator, Reporter, Reviewer, Recovery |
+| `task_queue.json` | DecisionEngine | Planner, Analyst, Validator, Reviewer, Recovery |
+| `hypothesis_state.json` | PipelineOrchestrator | Analyst, Validator, Reporter, Reviewer, Recovery |
+| `research_state.json` | *(no canonical writer — written during recovery)* | Researcher, Analyst, Validator, Reviewer, Recovery |
+| `session_state.json` | PipelineOrchestrator | registered roles per matrix |
+| `technique_usage.json` | TechniqueUsageTracker | registered roles per matrix |
+| `exploit_state.json` | ExploitConfirmer | Reviewer, Recovery |
+| `runtime_events.json`, `runtime_health.json` | Analyst | Recovery |
+| `veto_gate.json`, `quality_report.json` | Pipeline (VETO stats) | Analyst, Validator, Reporter, Reviewer, Recovery |
 
-Files NOT managed by StateManager (subsystem-internal):
-- `planner/planner_state.json` — written directly by Planner
-- `recovery/last_resume_brief.json` — written by RecoveryManager
-- `.checkpoints/last_checkpoint_pointer` — written by RecoveryManager
-- `logs/audit_log` — appended by StateManager
+`Role.RECOVERY` bypasses the role check. Writes are tracked; multiple registered
+roles can still write the same file, so semantic SSOT is convention backed by
+the write matrix, not a hard single-writer lock.
 
-### Role-Based Write Matrix (enforced by StateManager)
+Files outside StateManager (subsystem-internal):
 
-| File | Allowed Roles |
-|---|---|
-| `current_state.json` | Planner, Validator, Reporter, Reviewer, **Recovery** |
-| `research_state.json` | Researcher, Analyst, Validator, Reviewer, **Recovery** |
-| `hypothesis_state.json` | Analyst, Validator, Reporter, Reviewer, **Recovery** |
-| `task_queue.json` | Planner, Analyst, Validator, Reviewer, **Recovery** |
-| `targets.json` | Planner, Analyst, Validator, Reviewer, **Recovery** |
-| `runtime_events.json` | Analyst, **Recovery** |
-| `runtime_health.json` | Analyst, **Recovery** |
-| `exploit_state.json` | Reviewer, **Recovery** |
+- `$BUGBOUNTAI_HOME/planner/planner_state.json` — written by Planner; Recovery
+  may rebuild it when corrupt.
+- `$BUGBOUNTAI_HOME/recovery/last_resume_brief.json` — written by RecoveryManager.
+- `$BUGBOUNTAI_HOME/state_manager/.checkpoints/last_checkpoint_pointer` —
+  checkpoint chain pointer.
+- `$BUGBOUNTAI_HOME/logs/audit_log` — appended by StateManager.
 
-**Recovery** is allowed to write ANY file (bypasses role check) because it must be able to fix corruption in any subsystem.
+## 3. Entity lifecycles
 
-## 3. Entity Lifecycles
-
-### Target Lifecycle
+### Target lifecycle
 
 ```
 QUEUED → SCANNING → COMPLETED
-              ↓
-          (restart)
-              ↓
-           QUEUED (via recover_scanning_targets)
+              ↓ (restart)
+           QUEUED (Recovery step 16: recover_scanning_targets)
 ```
 
-- `QUEUED` → `SCANNING`: only via `TargetManager.mark_scanning()`
-- `SCANNING` → `QUEUED`: only via `TargetManager.recover_scanning_targets()` (called by Recovery step 16)
-- `SCANNING` → `COMPLETED`: only via `TargetManager.complete_target()` (idempotent)
-- `get_next_target()` does NOT exist (was removed — it was a double-SCANNING source)
-- At most one target may be `SCANNING` at any time (enforced by `check_invariants()`)
+- `QUEUED → SCANNING` only via `TargetManager.mark_scanning()`.
+- `SCANNING → COMPLETED` only via `complete_target()` (idempotent).
+- `TargetManager.check_invariants()` enforces uniqueness and a single
+  `SCANNING` target.
+- `AssetFSM` in `state_manager/models.py` is a separate detailed asset model
+  (`NEW → RECON → ENUMERATION → VALIDATION → POC_READY` plus terminal states).
 
-### Task Lifecycle
-
-```
-CANDIDATE → SELECTED → PLANNED → IN_PROGRESS → COMPLETED
-                                    ↓               ↓
-                                AWAITING_APPROVAL  FAILED
-                                    ↓
-                                (approved)
-                                    ↓
-                                IN_PROGRESS
-```
-
-- Tasks are stored in `task_queue.json` under `queue.structure`
-- On restart: `IN_PROGRESS` tasks → `BLOCKED` (Recovery step 11)
-- Planner supersedes: `PLANNED`/`IN_PROGRESS` subtasks → `SUPERSEDED`
-
-### Hypothesis Lifecycle
+### Task lifecycle
 
 ```
-pending → suspicion → high_probability → confirmed
-    ↓                                        ↓
-  rejected                                reported
+PENDING → SELECTED → PLANNED → IN_PROGRESS → COMPLETED
+                                  ↓
+                          AWAITING_APPROVAL → (approved) → IN_PROGRESS
+                                  ↓
+                               FAILED → PENDING (retry)
 ```
 
-- Hypotheses stored in `hypothesis_state.json` under `_hg_hypotheses`
-- Generated from AttackGraph via `HypothesisGenerator.from_graph()`
-- Enriched by BugHuntingIntelligence chain
-- Deduplicated by `_deduplicate_hypotheses()`
+- Tasks live in `task_queue.json`; restart moves `IN_PROGRESS` to `BLOCKED`
+  during Recovery.
+- Planner supersedes `PLANNED`/`IN_PROGRESS` subtasks on replan.
 
-### AttackGraph Node Lifecycle
+### Hypothesis lifecycle
+
+```
+PROPOSED → NEEDS_MORE_EVIDENCE → TESTED_POSITIVE → CONFIRMED → REPORTED
+                                      ↓
+                                   REJECTED / ORPHANED
+```
+
+VETO finding stages (`DISCOVERED → SUSPECT → VERIFIED → CONFIRMED →
+REPORTABLE`) are a separate evidence-staging model, not the hypothesis enum.
+
+### AttackGraph node lifecycle
 
 ```
 created (add_node) → enriched (add_edge, set_properties) → removed (remove_node)
 ```
 
-- Nodes have types: `subdomain`, `url`, `endpoint`, `technology`, `evidence`, `cycle_marker`
-- No external code mutates `graph.nodes` or `graph.edges` directly
-- All mutations go through: `add_node()`, `remove_node()`, `add_edge()`, `remove_edge()`, `clear()`
-- Graph is in-memory only (not persisted to disk)
-- On restart: graph is rebuilt via initial recon
-- `prune()` is defined but not called
+- Nodes use string `node_type` values such as `domain`, `subdomain`, `ip`,
+  `url`, `endpoint`, `technology`, `parameter`, `evidence`.
+- Mutate through public methods (`add_node`, `add_edge`, `prune`, `clear`);
+  do not edit `nodes`/`edges` dictionaries directly.
+- Graph is normally in memory; `export_json()` / `import_json()` exist and the
+  pipeline exports to `$BUGBOUNTAI_HOME/graphs/attack_graph.json` for reports.
 
-## 4. Restart Semantics
+## 4. Restart semantics
 
-### Recovery Boot Sequence (16 steps)
+`RecoveryManager` 16 steps: `check_directories`, `check_governance`,
+`check_scope`, `check_version`, `check_revision`, `check_audit_trail`,
+`check_checkpoint`, `check_planner`, `check_task_queue`, `check_hypotheses`,
+`check_incomplete_actions`, `check_sticky_alerts`, `determine_consistent_state`,
+`form_resume_brief`, `hand_control`, `recover_targets`.
 
-1. **check_directories** — all required dirs and state files exist
-2. **check_governance** — scope.json valid, action_policy default=deny
-3. **check_scope** — validity window, SCOPE_LOST detection
-4. **check_version** — schema_version exists and is valid (fixes if missing)
-5. **check_revision** — revision numbers valid (fixes if invalid, halts if revision < audit trail)
-6. **check_audit_trail** — warn on malformed lines (no halt)
-7. **check_checkpoint** — follow checkpoint chain, restore if valid
-8. **check_planner** — preserve planner state unless JSON corrupted. Rebuild only if `last_plan_id` mismatch
-9. **check_task_queue** — clean stale ordering references
-10. **check_hypotheses** — validate hypothesis status values
-11. **check_incomplete_actions** — IN_PROGRESS → BLOCKED
-12. **check_sticky_alerts** — sync SCOPE_LOST alert → program_fsm
-13. **determine_consistent_state** — all state files readable
-14. **form_resume_brief** — build recovery summary
-15. **hand_control** — set session_id, pending_action
-16. **recover_targets** — SCANNING → QUEUED via TargetManager API
+Post-recovery: `Planner._load_saved_state()` restores the plan;
+IN_PROGRESS/AWAITING_APPROVAL subtasks become FAILED, COMPLETED stay COMPLETED.
+`run_cycle()` is non-re-entrant (`_running_cycle` flag).
 
-### Post-Recovery Planner Behavior
-
-- Planner `__init__` → `_load_saved_state()` restores plan from `planner_state.json`
-- IN_PROGRESS/AWAITING_APPROVAL subtasks → FAILED
-- COMPLETED subtasks remain COMPLETED
-- `cycle()` → `recompute_needed()` checks if a different task is now selected (compares `task_id`)
-- If same task → reuse existing plan → `_execute_plan()` skips COMPLETED/FAILED subtasks
-- ✅ No double execution
-
-### What Survives Restart
-
-| Artifact | Survives | Mechanism |
+| Artifact | Survives restart | Mechanism |
 |---|---|---|
-| Targets | ✅ | `targets.json` persisted |
-| Tasks | ✅ | `task_queue.json` persisted |
-| Hypotheses | ✅ | `hypothesis_state.json` persisted |
-| AttackGraph | ❌ | In-memory only → rebuilt via initial recon |
-| Plan state | ✅ | `planner_state.json` persisted |
-| Execution results | ❌ | Not persisted (rerun on restart) |
-| Session context | ✅ | `current_state.json` persists `session_context` |
-| Vulnerability findings | ✅ | `hypothesis_state.json` + notification history |
+| Targets / tasks / hypotheses | Yes | JSON under data home |
+| Plan state | Yes | planner state file |
+| AttackGraph | Normally no | In-memory; can be re-seeded from saved state/export |
+| Execution results | No | Rerun on restart |
+| Session context | Yes | `current_state.json` |
+| Findings | Yes | `hypothesis_state.json` + VETO/notification history |
 
 ## 5. Invariants
 
-Enforced by `StateManager._check_invariants()` on every write:
+`StateManager._check_invariants()` applies on writes unless skipped:
 
-1. **Asset not terminal**: If `current_target.asset_id` is set, the asset's `fsm_state` must not be in `TERMINAL_ASSET_STATES` (ARCHIVED, BLOCKED_SCOPE, DUPLICATE_KNOWN, NO_REPEAT, HARD_FAIL)
+1. **Asset not terminal** — current asset's `fsm_state` must not be terminal
+   (ARCHIVED, BLOCKED_SCOPE, DUPLICATE_KNOWN, NO_REPEAT, HARD_FAIL).
+2. **Hypothesis valid** — current hypothesis status must be a known status.
+3. **Scope-lost consistency** — if `alerts.scope_lost` is true, program FSM must
+   be `SCOPE_LOST`; non-Recovery writes are blocked by `StickyAlertError`.
+4. **Target uniqueness** — no duplicate domains (`TargetManager.check_invariants`).
+5. **Single SCANNING target** — at most one target in `SCANNING`.
 
-2. **Hypothesis valid**: If `current_hypothesis.hypothesis_id` is set, the hypothesis status must be one of: `pending`, `tested`, `suspicion`, `high_probability`, `confirmed`, `rejected`
+## 6. Forbidden architectural practices
 
-3. **Scope lost consistency**: If alert `scope_lost` is `true`, then `program_fsm` must be `SCOPE_LOST`, and no task may be `IN_PROGRESS`
+| Practice | Why |
+|---|---|
+| Direct `write_text()` to canonical state files | Breaks SSOT, atomicity, audit and invariant checks |
+| Direct mutation of `attack_graph.nodes` / `edges` | Breaks encapsulation and can leave dangling edges |
+| Second writer for an SSOT file | Races and ambiguous audit trail |
+| Recovery bypassing StateManager | Loses atomicity/audit; only the documented fallback should exist |
+| Bypassing public APIs between subsystems | Couples components and breaks the dependency graph |
+| Embedded prompts in Python modules | Use PromptRegistry instead |
+| Reverse dependencies / circular imports | Keep the dependency graph top-down |
+| `asyncio.Lock` for cross-thread synchronization | Use `threading.Lock` |
 
-4. **Target uniqueness**: No duplicate domains in `targets.json` (enforced by `TargetManager.check_invariants()`)
-
-5. **Single SCANNING target**: At most one target has state `SCANNING` (enforced by `TargetManager.mark_scanning()`)
-
-## 6. Forbidden Architectural Practices
-
-| Practice | Why | Enforcement |
-|---|---|---|
-| Direct `write_text` to state files | Breaks SSOT, bypasses atomic write, audit, schema validation, sticky alert checks | Runtime: StateManager is the only writer. Prevention: code review must reject any `state_dir / filename` writes outside StateManager. |
-| Direct mutation of `attack_graph.nodes` or `attack_graph.edges` | Breaks encapsulation, can leave dangling edges, invalidates invariants | Verified by grep: zero external sites. |
-| Second writer for any SSOT file | Race conditions, inconsistent state, impossible to audit | `ROLE_WRITE_MATRIX` in `StateManager` prevents unregistered roles. But multiple registered roles can still write — semantic SSOT is convention, not enforced. |
-| Recovery bypassing StateManager | Makes state tracking impossible, skips atomicity guarantees | Fixed: all `_write_state` calls go through `StateManager.write()`. Only fallback path exists for backward compat (when `sm is None`). |
-| Bypassing public APIs (e.g., calling `planner._update_task_status()` from outside Planner) | Couples subsystems, breaks the dependency graph | Not enforced at language level. Enforced by convention and code review. |
-| Calling `run_cycle()` while a cycle is already running | Corrupts AttackGraph, hypotheses, pstate | Enforced: `_running_cycle` flag returns `{"status": "busy"}` on re-entry. |
-| Embedded prompts in Python modules | Couples LLM logic to runtime code | PromptRegistry enforces: all prompts loaded from `framework/prompts/`. |
-| Circular imports between subsystems | Breaks dependency graph: CLI → Pipeline → Planner → ExecutionEngine → Adapters → AttackGraph → Hypothesis → StateManager | Verified by import check. Prevents reverse dependencies. |
-| Using `asyncio.Lock` for cross-thread synchronization | Only serializes within same event loop, not across threads | Fixed: EventBus now uses `threading.Lock`. |
-
-## 7. Dependency Graph (strict)
+## 7. Dependency graph (intended)
 
 ```
-CLI
-↓
-PipelineOrchestrator
-↓
-DecisionEngine ← reads task_queue.json, current_state.json
-↓
-Planner ← reads target_id, builds plan DAG
-↓
-ExecutionEngine ← runs adapter capabilities
-↓
-AttackGraph ← mutated by pipeline outcomes
-↓
-HypothesisGenerator ← reads AttackGraph, produces hypotheses
-↓
-BugHuntingIntelligence ← ranks, enriches, deduplicates
-↓
-StateManager ← single gateway for all state persistence
-↓
-RecoveryManager ← uses StateManager for all state writes
+CLI → PipelineOrchestrator → DecisionEngine → Planner → ExecutionEngine
+    → Adapters → AttackGraph → Hypothesis / Intelligence → VETO
+    → StateManager → RecoveryManager
 ```
 
-No reverse dependencies. No circular imports. No hidden coupling.
+No reverse dependencies. Some components (governance, paths, notifications)
+are cross-cutting helpers rather than strictly layered stages.
 
-## 8. Concurrency Model
+## 8. Concurrency model
 
-- Pipeline cycle runs entirely on the **main async event loop** (single-threaded)
-- `ThreadPoolExecutor` (max 4 workers) in `_run_vuln_tests()` for adapter execution only
-- Worker threads do NOT mutate `PipelineState`, `AttackGraph`, or `HypothesisState`
-- Worker threads call `MetricCollector.record_finding()` (protected by `threading.Lock`)
-- Worker threads call `ExploitConfirmer.auto_confirm()` (protected by `threading.Lock`)
-- EventBus uses `threading.Lock` — safe from both event loop and worker threads
-- `run_cycle()` is non-re-entrant — returns `{"status": "busy"}` if called while running
+- One pipeline cycle at a time; re-entrant calls return a busy result.
+- `ThreadPoolExecutor` (default 4 workers, `VULN_MAX_WORKERS`) is used for
+  vulnerability adapter execution only; workers must not mutate shared state.
+- `MetricCollector`, `EventBus` and `ExploitConfirmer` use `threading.Lock`.
+- No locks held across async boundaries; event handlers must be non-blocking.
+- `StateManager` itself has no internal lock; correctness relies on serialized
+  callers.
 
-## 9. Schema Validation — Advisory by Design
+## 9. Schema validation — advisory by design
 
-`STATED_FILE_SCHEMAS` in `schema.py` defines expected top-level fields per state file. `validate_file_schema()` is called by `StateManager.write()` but its return value (list of errors) is **discarded**.
+`STATE_FILE_SCHEMAS` in `framework/state_manager/schema.py` lists required
+top-level fields; `StateManager.write()` calls `validate_file_schema()` but only
+logs the errors. Strict rejection would block recovery from partially repaired
+state. `STATED_FILE_SCHEMAS` is a compatibility alias.
 
-**Why advisory:**
-- Recovery boot writes may legitimately violate schemas (e.g., repairing corrupted state)
-- Strict rejection during recovery could make the system unrecoverable
-- The schema is not a complete constraint system — it only checks field existence, not types or values
+## 10. Post-recovery validation gap
 
-**Recommendation (future):**
-- Add `strict` mode (enabled by config) that raises on schema mismatch in non-recovery writes
-- Add `SchemaValidationAuditor` that runs post-recovery and reports violations without blocking
-- This allows dead letter monitoring without preventing recovery
+Recovery writes with `skip_invariants=True` to repair arbitrary files. No global
+cross-file invariant validation runs after recovery completes; this is a known
+gap, not a guarantee of consistency (see
+[ARCHITECTURE_AUDIT.md](ARCHITECTURE_AUDIT.md) for related historical findings).
 
-## 10. Post-Recovery Validation Gap
+## 11. Planner state outside SSOT
 
-RecoveryManager uses `skip_invariants=True` on all StateManager writes. This is necessary because:
-- Recovery may need to write temporarily inconsistent state (e.g., setting `revision=0` before fixing other fields)
-- Invariants check cross-file consistency (e.g., hypothesis status + current_hypothesis), which may not hold mid-repair
+`$BUGBOUNTAI_HOME/planner/planner_state.json` is intentionally planner-internal
+(single reader/writer). Recovery reads it and rebuilds it only when corrupt.
 
-**Gap:** No global invariant validation runs AFTER recovery completes. The system boots with `"step_15_hand_control"` completing, but does not verify that all invariant constraints hold across all state files.
+## 12. AttackGraph in-memory tradeoff
 
-**Recommendation (future):** Add a `_step_17_validate_global_invariants` that reads all state files and runs the full invariant check (same as `_check_invariants` in StateManager, but across all files). If it fails, log a warning but do not halt — recovery has already done its best.
+- Limits: `max_nodes=10000`, `max_edges=50000` with auto-prune/truncation;
+  `prune()` available for manual use.
+- Pros: no I/O per mutation, simple ownership.
+- Cons: can be lost on restart unless an export/snapshot is restored; rebuild
+  can be expensive. `export_json()` / `import_json()` are available but are not
+  a crash-consistent checkpoint mechanism.
 
-## 11. planner_state.json — Intentionally Outside SSOT
+## 13. Atomicity guarantees
 
-`planner/planner_state.json` is the only major state file NOT managed by StateManager. This is intentional:
+- `StateManager.write()`: write `.staging/<file>.staging.tmp` → `os.replace()`;
+  atomic on the same filesystem, with a non-atomic `shutil.move()` cross-device
+  fallback.
+- No `fsync()` and no WAL: OS crash can lose buffered data.
+- `framework/paths.py` writing helpers do fsync temp files before `os.replace()`
+  and enforce `0700`/`0600`, symlink/traversal rejection; they are used by the
+  data-home helpers, not by every direct file write in the codebase.
 
-- `planner_state.json` is **planner-internal**: it stores the current plan graph, blocked tasks, replan history — data that only Planner reads and writes
-- It lives in `planner/` directory, not `state_manager/`
-- It has no cross-subsystem readers: no other component reads `planner_state.json`
-- StateManager's role-based write matrix and audit trail add overhead without benefit for a single-writer-single-reader file
-- If Planner were to ever become distributed, `planner_state.json` would need to move into StateManager
+## 14. Historical audit notes
 
-**Invariant:** No component other than Planner may read or write `planner/planner_state.json`. Recovery step 8 reads it to check integrity but never writes it (only rebuilds via `_rebuild_planner_state()` in case of corruption).
-
-## 12. AttackGraph — In-Memory Tradeoff
-
-AttackGraph is **purely in-memory**. It is never persisted to disk during normal operation.
-
-**Size limits (enforced):**
-- `max_nodes`: 10 000 (default) — triggers auto-prune when exceeded; prunes to 5000
-- `max_edges`: 50 000 (default) — triggers auto-truncation when exceeded; halves to 25 000
-- `prune(min_confidence, max_nodes)` — removes low-confidence nodes and their edges; available for manual or periodic invocation
-- Limits are configurable per `AttackGraph(max_nodes=..., max_edges=...)` instance
-
-**Pros:**
-- No I/O overhead on every mutation
-- Zero serialization cost per cycle
-- Simple ownership (single PipelineOrchestrator instance)
-
-**Cons:**
-- **Full rebuild on restart**: graph is reconstructed from scratch (subfinder → dnsx → httpx → katana cycles)
-- **Loss of expensive data**: GraphQL schemas, JS analysis results, crawls, screenshots — all lost on restart
-- **Scaling cost**: as Sprint 5 adds more data sources (JS, GraphQL, crawl, exploit artifacts), the cost of rebuilding grows
-
-**Future options:**
-- `AttackGraph.export_json()` / `import_json()` exist but are never called
-- A checkpoint-driven snapshot could persist the graph at checkpoint intervals
-- Decision: **deferred** — revisit when graph rebuild time exceeds 30 seconds or when restart loses data that costs >1 cycle to regenerate
-
-## 14. Concurrency Model
-
-### Thread Safety
-
-| Component | Strategy | Scope |
-|---|---|---|
-| MetricCollector | `threading.Lock` (per `record_finding()`) | Safe from ThreadPool workers + main thread |
-| EventBus | `threading.Lock` (all pub/sub ops) | Safe from any thread |
-| ExploitConfirmer | `threading.Lock` (per `auto_confirm()`) | Safe from ThreadPool workers |
-| PipelineOrchestrator | `_running_cycle` re-entrancy flag | Serializes `run_cycle()` calls |
-| AttackGraph | Single-threaded access via PipelineOrchestrator | No internal locks (caller must ensure non-concurrent access) |
-| StateManager | No internal locks (synchronous, caller is single-threaded after recovery) | Safe via serialized pipeline |
-| Planner | Single-threaded access | No internal locks |
-
-### Rules
-1. **Exactly one thread runs `run_cycle()` at a time.** Concurrent calls return `{"status": "busy"}` immediately.
-2. **ThreadPool workers must not write to `PipelineOrchestrator.pstate`.** Use local records only.
-3. **No component may hold a lock across an async boundary.**
-4. **EventBus handlers must be non-blocking** (spawn a thread for heavy work).
-
-### Stress Test Requirements (pre-Sprint-5)
-The following scenarios must pass under an automated stress test:
-
-1. **50 threads concurrently publishing to EventBus** — 0 lost events, 0 deadlocks
-2. **50 MetricCollector.record_finding() calls concurrently** — 0 data races, 0 dropped metrics
-3. **100 sequential `run_cycle()` calls** — 0 hang, 0 state corruption
-4. **10 concurrent restart sequences** (via RecoveryManager) — 0 double initialization, 0 crash
-5. **AttackGraph with 15 000 nodes + 60 000 edges** — auto-prune kicks in, graph remains usable, no OOM
-
-## 13. Atomicity Guarantees
-
-- `StateManager.write()`: write to `.staging/{file}.staging.tmp` → `os.rename()` to target
-- `os.rename()` is atomic on Linux within the same filesystem
-- Cross-device fallback: `shutil.move()` (non-atomic — copy + delete)
-- No `fsync()` — risk of data loss on OS crash (pages in kernel buffer)
-- No WAL/journal — no recovery log for partial writes
-- RecoveryManager's `_write_state` uses `StateManager.write()` with `skip_invariants=True`
+[ARCHITECTURE_AUDIT.md](ARCHITECTURE_AUDIT.md) records a past telemetry audit
+(dead fields, duplicated counters, graph reset behavior and notification
+builder issues). It is preserved as history; verify each item against current
+source before treating it as an open defect.

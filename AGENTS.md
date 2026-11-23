@@ -26,7 +26,7 @@ PROJECT LAYOUT
 
 Project root:
 
-bugbounty/
+working directory of this repository (no `bugbounty/` subdirectory)
 
 Main runtime:
 
@@ -64,9 +64,10 @@ framework/state_manager/
     __init__.py
     manager.py
     checkpoint.py
+    fp_log.py
     schema.py
-    fsm.py
     models.py
+    (no fsm.py in this snapshot)
 
 framework/decision_engine/
     __init__.py
@@ -121,8 +122,6 @@ planner/
 decision_engine/
 
 state_manager/
-
-tool_adapter_layer/
 
 configs/
 
@@ -366,11 +365,10 @@ Integration tests pass.
 
 Coverage updated.
 
-ruff clean.
-
-mypy clean.
-
-pyright clean.
+Offline checks pass: `python -m compileall -q .`, `python -m pytest -q`,
+`git status --porcelain --untracked-files=no` is clean. There is no
+ruff/mypy/pyright configuration or CI step in this snapshot; do not claim
+those tools are enforced.
 
 No duplicated code.
 
@@ -391,8 +389,14 @@ No failing benchmarks.
 Only after all of these conditions are satisfied may the implementation move to the next module.
 
 ==================================================
-PROJECT STATUS — RC1
+PROJECT STATUS — historical RC1 notes
 ==================================================
+
+The block below is preserved as historical project state from the earlier
+development repository. Current status of this public source snapshot is
+pre-1.0: see [README.md](README.md), [CONTRIBUTING.md](CONTRIBUTING.md) and
+[CHANGELOG.md](CHANGELOG.md). Active recon subprocess scanners and CDP endpoint
+imports are fail-closed disabled in this snapshot; tests are offline only.
 
 Sprint 5 is COMPLETE.
 
@@ -420,10 +424,9 @@ Only quality improvements based on real campaign data.
 • Lifecycle
 • Regression tests (67 VETO + pipeline tests)
 
-## Current quality
+## Current quality (historical claims — verify against current source)
 
-• ruff clean
-• mypy clean on all new modules
+• ruff clean / mypy clean on all new modules — historical; no such tools are configured here
 • No confidence inflation
 • No auto-confirm without evidence
 • No baseline → SUSPECT
@@ -1291,17 +1294,14 @@ AFTER EACH MODULE
 
 Immediately integrate into every required runtime component specified by AGENTS.md.
 
-Run:
+Run (historical list above; current snapshot has no ruff/mypy/pyright/pytest-cov
+configuration or CI step):
 
-ruff
+python -m compileall -q .
 
-mypy
+python -m pytest -q
 
-pyright
-
-pytest
-
-pytest-cov
+git status --porcelain --untracked-files=no
 
 Fix every issue before starting the next module.
 
@@ -1343,15 +1343,7 @@ Recovery benchmarks
 
 Coverage
 
-ruff
-
-mypy
-
-pyright
-
-pytest
-
-pytest-cov
+Offline checks: compileall / pytest / clean tracked tree
 
 Stress tests
 
