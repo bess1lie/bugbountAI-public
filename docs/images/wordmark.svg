@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 112" width="720" height="112" role="img" aria-labelledby="bbai-title bbai-desc">
+  <title id="bbai-title">bugbountAI</title>
+  <desc id="bbai-desc">Typographic wordmark for the bugbountAI public source candidate, graphite lettering with a single teal accent.</desc>
+  <rect width="720" height="112" fill="#F7F7F5"/>
+  <rect x="0.5" y="0.5" width="719" height="111" fill="none" stroke="#E3E3DE"/>
+  <text x="24" y="70" fill="#24282B" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="52" font-weight="600" letter-spacing="-1.5"><tspan fill="#24282B">bugbount</tspan><tspan fill="#2E7D74">AI</tspan></text>
+  <rect x="26" y="86" width="56" height="4" rx="2" fill="#2E7D74"/>
+</svg>
