@@ -44,7 +44,7 @@ from framework.runtime.cli import RuntimeCLI
 logger = logging.getLogger(__name__)
 
 # Keep in sync with the latest release entry in CHANGELOG.md.
-APP_VERSION = "0.4.0"
+APP_VERSION = "1.0.0"
 
 
 def create_parser() -> argparse.ArgumentParser:
@@ -55,7 +55,7 @@ def create_parser() -> argparse.ArgumentParser:
             "approval-gated security testing (not an autonomous scanner)"
         ),
     )
-    parser.add_argument("--version", action="version", version=f"bugbountAI {APP_VERSION}")
+    parser.add_argument("--version", action="version", version=f"bugbountAI {APP_VERSION} (local candidate)")
     parser.add_argument("--debug", action="store_true", help="Enable debug logging")
 
     sub = parser.add_subparsers(dest="command", help="Available commands")
@@ -96,7 +96,7 @@ def create_parser() -> argparse.ArgumentParser:
     hyp_p.add_argument("--id", help="Show details for a specific hypothesis")
 
     # report
-    sub.add_parser("report", help="Generate a human-readable report")
+    sub.add_parser("report", help="Summarize saved hypotheses with sensitive fields omitted")
 
     # validate
     val_p = sub.add_parser("validate", help="Validate scope and action policy")
@@ -530,30 +530,16 @@ def cmd_hypothesis(args: argparse.Namespace, components: dict[str, Any]) -> int:
 
 
 def cmd_report(args: argparse.Namespace, components: dict[str, Any]) -> int:
+    from framework.reporter.generators import render_hypothesis_summary
+
     try:
-        hs = components["sm"].read("hypothesis_state.json")
-        hg = components["hg"]
-        hypotheses = []
-        for hid, hdata in hs.get("_hg_hypotheses", {}).items():
-            from framework.hypothesis import Hypothesis
-            hypotheses.append(Hypothesis(
-                vulnerability_type=hdata.get("vulnerability_type", "Unknown"),
-                target=hdata.get("target", ""),
-                confidence=hdata.get("confidence", 0.5),
-                pattern_name=hid,
-            ))
-            hypotheses.append(Hypothesis(
-                vulnerability_type=hdata.get("vulnerability_type", "Unknown"),
-                target=hdata.get("target", "unknown"),
-                confidence=0.5,
-                evidence=hdata.get("evidence", []),
-                remediation=hdata.get("remediation", ""),
-                pattern_name=hdata.get("pattern_name", ""),
-            ))
-        report = hg.to_report(hypotheses, "all")
-        print(report)
-    except Exception as e:
-        print(json.dumps({"error": str(e)}, indent=2))
+        state_manager = components.get("sm")
+        if state_manager is None:
+            state_manager = StateManager()
+        state = state_manager.read("hypothesis_state.json")
+        print(render_hypothesis_summary(state))
+    except Exception:
+        print(json.dumps({"error": "Could not read or summarize local hypothesis state."}), file=sys.stderr)
         return 1
     return 0
 
@@ -1048,9 +1034,12 @@ COMMAND_MAP = {
 
 
 def main(argv: list[str] | None = None) -> int:
-    load_dotenv()
     parser = create_parser()
     args = parser.parse_args(argv)
+    if args.command == "report":
+        return cmd_report(args, {})
+
+    load_dotenv()
     _setup_logging(args.debug if hasattr(args, "debug") else False)
 
 

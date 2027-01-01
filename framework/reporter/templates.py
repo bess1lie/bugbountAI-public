@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from framework.reporter.generators import REDACTION_NOTICE, redacted_report
+
 
 PLATFORM_REQUIREMENTS: dict[str, dict[str, Any]] = {
     "hackerone": {
@@ -73,7 +75,8 @@ def format_for_platform(
     platform: str | None = None,
 ) -> dict[str, Any]:
     config = get_platform_config(platform)
-    severity_val = report.get("severity", "medium")
+    report = redacted_report(report)
+    severity_val = report["finding"]["severity"]
     mapped_severity = config["severity_map"].get(severity_val, severity_val.capitalize())
 
     finding = report.get("finding", {})
@@ -97,6 +100,7 @@ def format_for_platform(
     description = "\n\n".join(p for p in description_parts if p)
 
     body = f"# {finding.get('title', report.get('title', 'Security Vulnerability Report'))}\n\n"
+    body += REDACTION_NOTICE + "\n\n"
     body += f"**Vulnerability Type:** {finding.get('name', finding.get('vuln_type', ''))}\n"
     body += f"**Severity:** {mapped_severity}\n"
     body += f"**CVSS Score:** {finding.get('cvss_score', '')} ({finding.get('cvss_vector', '')})\n"

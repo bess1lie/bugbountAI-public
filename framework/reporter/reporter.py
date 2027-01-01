@@ -201,8 +201,9 @@ class Reporter:
         report = self._generated_reports[-1]
         ext_map = {ReportFormat.MARKDOWN: ".md", ReportFormat.HTML: ".html", ReportFormat.JSON: ".json"}
         ext = ext_map.get(fmt, ".md")
+        timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
         tmp = str(ensure_parent(
-            get_reports_dir() / f"report_{report.metadata.generated_at}_{id(report)}{ext}"
+            get_reports_dir() / f"report_{timestamp}_{id(report)}{ext}"
         ))
         with open(tmp, "w") as f:
             f.write(self.export_report(report, fmt))

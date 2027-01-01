@@ -27,11 +27,57 @@ from framework.runtime.config import ConfigError, ConfigurationManager
 TOKEN = "SECRET-DUMMY-TOKEN-1234567890"
 
 
-def test_version_matches_release() -> None:
-    assert APP_VERSION == "0.4.0"
+def test_version_matches_candidate() -> None:
+    assert APP_VERSION == "1.0.0"
     with pytest.raises(SystemExit) as exc:
         create_parser().parse_args(["--version"])
     assert exc.value.code == 0
+
+
+@pytest.mark.parametrize("bad_state", [False, True])
+def test_report_only_reads_local_sanitized_state(
+    bad_state: bool, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from framework.cli import main as cli
+
+    def forbidden(*args: Any, **kwargs: Any) -> None:
+        pytest.fail("report initialized the runtime or read .env")
+
+    monkeypatch.setattr(cli, "_load_components", forbidden)
+    monkeypatch.setattr(cli, "load_dotenv", forbidden)
+    from framework.state_manager.manager import StateManager
+
+    manager = StateManager()
+    state = manager.state_dir / "hypothesis_state.json"
+    snapshot = json.dumps({
+        "_hg_hypotheses": TOKEN if bad_state else {
+            TOKEN: {
+                "target": f"https://example.invalid/{TOKEN}",
+                "vulnerability_type": f"<img src=x alt={TOKEN}>",
+                "confidence": 0.89,
+                "evidence": [{"headers": {"Authorization": TOKEN}}],
+                "pattern_name": TOKEN,
+                "remediation": TOKEN,
+            },
+            "bad-confidence": {"confidence": TOKEN},
+        },
+    })
+    paths.ensure_parent(state).write_text(snapshot, encoding="utf-8")
+
+    assert main(["report"]) == (1 if bad_state else 0)
+    captured = capsys.readouterr()
+    assert TOKEN not in captured.out + captured.err
+    assert "<img" not in captured.out + captured.err
+    if bad_state:
+        assert captured.out == ""
+        assert "Could not read or summarize" in captured.err
+    else:
+        assert captured.err == ""
+        assert "Redacted summary" in captured.out
+        assert "Confidence: 89%" in captured.out
+        assert "Confidence: unrated" in captured.out
+        assert "Total hypotheses: 2" in captured.out
+    assert state.read_text(encoding="utf-8") == snapshot
 
 
 def test_doctor_reports_module_health_on_clean_home(monkeypatch: pytest.MonkeyPatch) -> None:

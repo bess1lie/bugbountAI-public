@@ -4,7 +4,17 @@
 
 bugbountAI is an early Python research prototype for organizing scope decisions, evidence and reports in authorized local security labs. The public snapshot demonstrates how a human reviewer can retain control over each decision.
 
-**Status:** pre-1.0 source snapshot · Python 3.11+ · [MIT](LICENSE)
+**Status:** local 1.0.0 candidate · Python 3.11 in baseline CI · [MIT](LICENSE)
+
+## Offline demo
+
+Open the [dashboard](framework/dashboard/offline.html) from disk in Chromium. Select an item in the synthetic case, record its scope and a decision, then open History or Report. The dashboard supports Russian and English and light and dark themes. A browser is sufficient to view it.
+
+Import accepts local JSON up to 1 MiB. The dashboard shows permitted categories and ratings and opens a legacy single-finding reporter JSON as a hypothesis. History and confidence come from the file. Decisions and notes live in the tab until it closes. Export redacted JSON to save decisions. For PDF, use printing with browser headers and footers disabled.
+
+The Python reporter exports redacted HTML, Markdown and JSON summaries. They retain structured ratings and omit source text, addresses, identifiers, HTTP material and reproduction details. The CLI `report` command shows only the count of saved hypotheses and their confidence ratings. For a custom state location, set `BUGBOUNTAI_HOME` in the shell environment before running it. Treat raw objects, older exports and logs as potentially sensitive.
+
+The local dashboard distribution is an archive with HTML, the license and instructions. Extract it and open `offline.html`. Version 1.0.0 identifies the local candidate.
 
 ## What the public snapshot shows
 

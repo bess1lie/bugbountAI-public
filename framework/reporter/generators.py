@@ -1,8 +1,65 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timezone
 from typing import Any
+
+
+REDACTION_NOTICE = (
+    "Redacted summary. Free text, addresses, identifiers, HTTP evidence and "
+    "reproduction details were omitted. Ratings are supplied by the source."
+)
+
+
+def _bounded_rating(value: Any, maximum: int) -> int | float | None:
+    if type(value) in (int, float) and 0 <= value <= maximum:
+        return value
+    return None
+
+
+def redacted_report(report: dict[str, Any]) -> dict[str, Any]:
+    """Build an export view without copying arbitrary text or nested objects."""
+    finding = report.get("finding")
+    if not isinstance(finding, dict):
+        finding = {}
+    severity = finding.get("severity")
+    cwe_id = finding.get("cwe_id")
+    return {
+        "title": "Security finding summary",
+        "finding": {
+            "severity": severity if isinstance(severity, str) and severity in (
+                "critical", "high", "medium", "low", "info",
+            ) else "unknown",
+            "cwe_id": cwe_id if isinstance(cwe_id, str)
+            and re.fullmatch(r"CWE-[1-9][0-9]{0,4}", cwe_id) else "",
+            "cvss_score": _bounded_rating(finding.get("cvss_score"), 10),
+            "confidence": _bounded_rating(finding.get("confidence"), 1),
+        },
+    }
+
+
+def render_hypothesis_summary(state: Any) -> str:
+    """Render saved hypothesis ratings using the same export projection."""
+    if not isinstance(state, dict):
+        raise ValueError("Invalid hypothesis state")
+    entries = state.get("_hg_hypotheses", {})
+    if not isinstance(entries, dict):
+        raise ValueError("Invalid hypothesis records")
+
+    lines = ["# Hypothesis summary", "", REDACTION_NOTICE, ""]
+    count = 0
+    for entry in entries.values():
+        if not isinstance(entry, dict):
+            continue
+        finding = redacted_report({"finding": entry})["finding"]
+        confidence = finding["confidence"]
+        label = "unrated" if confidence is None else f"{confidence:.0%}"
+        count += 1
+        lines.append(f"- Hypothesis {count} · Confidence: {label}")
+
+    lines.extend(("", f"Total hypotheses: {count}"))
+    return "\n".join(lines)
 
 
 def _escape_html(text: str) -> str:
@@ -67,7 +124,8 @@ def _format_evidence_markdown(evidence: dict[str, Any] | None) -> str:
 
 class MarkdownGenerator:
     def generate(self, report: dict[str, Any]) -> str:
-        finding = report.get("finding", {})
+        report = redacted_report(report)
+        finding = report["finding"]
         metadata = report.get("metadata", {})
         impact_info = finding.get("impact", {})
         reproduction = finding.get("reproduction", {})
@@ -82,6 +140,8 @@ class MarkdownGenerator:
 
         md = []
         md.append(f"# {finding.get('title', report.get('title', 'Security Finding'))}")
+        md.append("")
+        md.append(REDACTION_NOTICE)
         md.append("")
         md.append("## Overview")
         md.append("")
@@ -180,7 +240,8 @@ class MarkdownGenerator:
 
 class HTMLGenerator:
     def generate(self, report: dict[str, Any]) -> str:
-        finding = report.get("finding", {})
+        report = redacted_report(report)
+        finding = report["finding"]
         metadata = report.get("metadata", {})
         impact_info = finding.get("impact", {})
         reproduction = finding.get("reproduction", {})
@@ -226,6 +287,7 @@ class HTMLGenerator:
 </head>
 <body>
 <h1>{title}</h1>
+<p>{REDACTION_NOTICE}</p>
 <p><span class="severity-badge">{severity.upper()}</span> CVSS {_escape_html(str(cvss_score))}</p>
 
 <h2>Overview</h2>
@@ -323,10 +385,12 @@ class HTMLGenerator:
 
 class JSONGenerator:
     def generate(self, report: dict[str, Any]) -> str:
-        finding = report.get("finding", {})
+        report = redacted_report(report)
+        finding = report["finding"]
         metadata = report.get("metadata", {})
 
         output = {
+            "redaction": {"applied": True, "notice": REDACTION_NOTICE},
             "report": {
                 "title": finding.get("title", report.get("title", "Security Finding")),
                 "generated_at": metadata.get("generated_at", datetime.now(timezone.utc).isoformat()),

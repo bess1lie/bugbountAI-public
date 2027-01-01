@@ -2,6 +2,12 @@
 
 All notable changes to bugbountAI.
 
+## 1.0.0 — local candidate
+
+- Added a bilingual offline case dashboard with a synthetic example, local scope and decisions, history, and redacted JSON and print exports.
+- Python reporter HTML, Markdown and JSON exports now omit source text, addresses, HTTP material and reproduction details. The CLI report command now renders only saved hypothesis counts and confidence ratings. Existing files retain their original contents.
+- Added a browser-only archive for local review.
+
 > **Historical document.** Entries below describe development milestones of the
 > original project. Version numbers, test counts, tool checks (`ruff`/`mypy`/
 > `pyright`) and "complete" claims reflect those milestones, **not** the current

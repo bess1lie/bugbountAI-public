@@ -115,23 +115,23 @@ class TestReporter:
             formats=[ReportFormat.MARKDOWN],
         )
         assert report.format == ReportFormat.MARKDOWN
-        assert "# Reflected XSS on search endpoint" in report.raw_content
+        assert "# Security finding summary" in report.raw_content
 
     def test_export_markdown(self, basic_finding) -> None:
         reporter = Reporter()
         report = reporter.generate_report(finding=basic_finding)
         content = reporter.export_report(report, ReportFormat.MARKDOWN)
-        assert "# Reflected XSS on search endpoint" in content
-        assert "Cross-Site Scripting" in content
+        assert "# Security finding summary" in content
+        assert "Redacted summary" in content
         assert "CWE-79" in content
-        assert "curl" in content
+        assert "curl" not in content
 
     def test_export_html(self, basic_finding) -> None:
         reporter = Reporter()
         report = reporter.generate_report(finding=basic_finding)
         content = reporter.export_report(report, ReportFormat.HTML)
         assert "<!DOCTYPE html>" in content
-        assert "Reflected XSS on search endpoint" in content
+        assert "Security finding summary" in content
         assert "CWE-79" in content
 
     def test_export_json(self, basic_finding) -> None:
@@ -139,10 +139,37 @@ class TestReporter:
         report = reporter.generate_report(finding=basic_finding)
         content = reporter.export_report(report, ReportFormat.JSON)
         data = json.loads(content)
-        assert data["vulnerability"]["type"] == "Cross-Site Scripting"
+        assert data["redaction"]["applied"] is True
         assert data["vulnerability"]["cwe_id"] == "CWE-79"
         assert data["vulnerability"]["cvss_score"] == 6.1
-        assert len(data["reproduction"]["steps"]) == 3
+        assert data["reproduction"]["steps"] == []
+
+    @pytest.mark.parametrize("fmt", list(ReportFormat))
+    def test_export_omits_raw_values(self, basic_finding, fmt, tmp_path) -> None:
+        marker = "SYNTHETIC_PRIVATE_MARKER"
+        basic_finding.title = f"<img src=x alt={marker}>"
+        basic_finding.description = marker
+        basic_finding.target_url = f"https://example.invalid/{marker}"
+        basic_finding.evidence = {
+            "request": {"headers": {"X-Fixture": marker}},
+            "response": {"body": marker},
+        }
+        basic_finding.reproduction.curl = marker
+        basic_finding.reproduction.steps = [marker]
+        reporter = Reporter()
+        report = reporter.generate_report(basic_finding, formats=[fmt])
+        path = tmp_path / "report"
+        reporter.save_report(report, str(path))
+        for content in (
+            report.raw_content,
+            reporter.export_report(report, fmt),
+            path.read_text(),
+            report.platform_formats.generic,
+        ):
+            assert marker not in content
+            assert "<img" not in content
+            assert "Redacted summary" in content
+        assert basic_finding.evidence["request"]["headers"]["X-Fixture"] == marker
 
     def test_save_report(self, basic_finding) -> None:
         reporter = Reporter()
@@ -153,7 +180,7 @@ class TestReporter:
             assert result == filepath
             with open(filepath) as f:
                 content = f.read()
-            assert "Reflected XSS on search endpoint" in content
+            assert "Security finding summary" in content
 
     def test_get_last_report(self, basic_finding) -> None:
         reporter = Reporter()
@@ -183,7 +210,7 @@ class TestReporter:
         assert path.endswith(".md")
         with open(path) as f:
             content = f.read()
-        assert "Reflected XSS" in content
+        assert "Redacted summary" in content
 
     def test_platform_formats(self, basic_finding) -> None:
         reporter = Reporter()
@@ -213,10 +240,10 @@ class TestMarkdownGenerator:
         }
         gen = MarkdownGenerator()
         content = gen.generate(report_data)
-        assert "# Reflected XSS on search endpoint" in content
-        assert "Cross-Site Scripting" in content
+        assert "# Security finding summary" in content
+        assert "Redacted summary" in content
         assert "CWE-79" in content
-        assert "curl" in content
+        assert "curl" not in content
 
     def test_generate_with_evidence(self, basic_finding) -> None:
         finding_dict = _finding_to_dict(basic_finding)
@@ -227,8 +254,8 @@ class TestMarkdownGenerator:
         }
         gen = MarkdownGenerator()
         content = gen.generate(report_data)
-        assert "Evidence" in content
-        assert "curl" in content
+        assert "HTTP evidence" in content
+        assert "curl" not in content
 
     def test_generate_empty_impact(self) -> None:
         finding = ReportFinding(name="Test", title="Test Finding")
@@ -240,7 +267,7 @@ class TestMarkdownGenerator:
         }
         gen = MarkdownGenerator()
         content = gen.generate(report_data)
-        assert "# Test Finding" in content
+        assert "# Security finding summary" in content
 
 
 class TestHTMLGenerator:
@@ -254,7 +281,7 @@ class TestHTMLGenerator:
         gen = HTMLGenerator()
         content = gen.generate(report_data)
         assert "<!DOCTYPE html>" in content
-        assert "Reflected XSS on search endpoint" in content
+        assert "Security finding summary" in content
         assert "CWE-79" in content
 
     def test_generate_empty(self) -> None:
@@ -281,7 +308,7 @@ class TestJSONGenerator:
         gen = JSONGenerator()
         content = gen.generate(report_data)
         data = json.loads(content)
-        assert data["vulnerability"]["type"] == "Cross-Site Scripting"
+        assert data["redaction"]["applied"] is True
         assert data["vulnerability"]["cwe_id"] == "CWE-79"
 
     def test_generate_empty(self) -> None:
@@ -295,7 +322,7 @@ class TestJSONGenerator:
         gen = JSONGenerator()
         content = gen.generate(report_data)
         data = json.loads(content)
-        assert data["vulnerability"]["type"] == "Test"
+        assert data["vulnerability"]["confidence"] == 0
 
 
 class TestCVSS:
@@ -481,7 +508,7 @@ class TestTemplates:
         fmt = format_for_platform(report_data, "hackerone")
         assert fmt["platform"] == "HackerOne"
         assert "body" in fmt
-        assert "Cross-Site Scripting" in fmt["body"]
+        assert "Redacted summary" in fmt["body"]
 
     def test_format_for_bugcrowd(self, basic_finding) -> None:
         finding_dict = _finding_to_dict(basic_finding)
